@@ -1,0 +1,136 @@
+from drf_spectacular.utils import extend_schema_field
+from rest_framework import serializers
+
+from .core_serializers import (
+    ActiveAssignmentSerializer,
+    ShipmentTimelineItemSerializer,
+)
+from .models import Shipment
+from .selectors import hub_for_pincode
+
+
+class PartySerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=150)
+    phone = serializers.CharField(max_length=32)
+    address = serializers.CharField(max_length=500)
+    pincode = serializers.RegexField(regex=r"^\d{6}$")
+
+
+class QuoteSerializer(serializers.Serializer):
+    weight_grams = serializers.IntegerField(min_value=1, max_value=30000)
+    sender_pincode = serializers.RegexField(regex=r"^\d{6}$")
+    recipient_pincode = serializers.RegexField(regex=r"^\d{6}$")
+    declared_value_paise = serializers.IntegerField(min_value=0)
+
+    def validate(self, attrs):
+        origin = hub_for_pincode(attrs["sender_pincode"])
+        destination = hub_for_pincode(attrs["recipient_pincode"])
+        if origin is None:
+            raise serializers.ValidationError(
+                {"sender_pincode": "Unknown pincode prefix."}
+            )
+        if destination is None:
+            raise serializers.ValidationError(
+                {"recipient_pincode": "Unknown pincode prefix."}
+            )
+        attrs["_origin"] = origin
+        attrs["_destination"] = destination
+        return attrs
+
+
+class CreateShipmentSerializer(serializers.Serializer):
+    sender = PartySerializer()
+    recipient = PartySerializer()
+    weight_grams = serializers.IntegerField(min_value=1, max_value=30000)
+    declared_value_paise = serializers.IntegerField(min_value=0)
+
+    def validate(self, attrs):
+        origin = hub_for_pincode(attrs["sender"]["pincode"])
+        destination = hub_for_pincode(attrs["recipient"]["pincode"])
+        if origin is None:
+            raise serializers.ValidationError(
+                {"sender": {"pincode": ["Unknown pincode prefix."]}}
+            )
+        if destination is None:
+            raise serializers.ValidationError(
+                {"recipient": {"pincode": ["Unknown pincode prefix."]}}
+            )
+        attrs["_origin"] = origin
+        attrs["_destination"] = destination
+        return attrs
+
+
+class ShipmentSerializer(serializers.ModelSerializer):
+    origin_hub = serializers.PrimaryKeyRelatedField(read_only=True)
+    destination_hub = serializers.PrimaryKeyRelatedField(read_only=True)
+    allowed_transitions = serializers.SerializerMethodField()
+    active_assignments = serializers.SerializerMethodField()
+    timeline = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.ListField(child=serializers.CharField()))
+    def get_allowed_transitions(self, obj):
+        request = self.context.get("request")
+        if request is None:
+            return []
+        from .services import allowed_transitions_for
+
+        return allowed_transitions_for(obj, request.user)
+
+    @extend_schema_field(ActiveAssignmentSerializer(many=True))
+    def get_active_assignments(self, obj):
+        request = self.context.get("request")
+        if request is None or request.user.role != "OPS":
+            return []
+        return [
+            {
+                "id": assignment.id,
+                "agent": assignment.agent_id,
+                "kind": assignment.kind,
+                "status": assignment.status,
+            }
+            for assignment in obj.assignments.filter(status="ACTIVE").select_related(
+                "agent"
+            )
+        ]
+
+    @extend_schema_field(ShipmentTimelineItemSerializer(many=True))
+    def get_timeline(self, obj):
+        return [
+            {
+                "status": event.to_status,
+                "public_note": event.public_note,
+                "time": event.created_at,
+            }
+            for event in obj.tracking_events.all()
+        ]
+
+    class Meta:
+        model = Shipment
+        fields = (
+            "id",
+            "tracking_number",
+            "customer",
+            "status",
+            "sender_name",
+            "sender_phone",
+            "sender_address",
+            "sender_pincode",
+            "recipient_name",
+            "recipient_phone",
+            "recipient_address",
+            "recipient_pincode",
+            "origin_hub",
+            "destination_hub",
+            "weight_grams",
+            "declared_value_paise",
+            "price_paise",
+            "delivery_attempts",
+            "otp_failed_tries",
+            "out_for_delivery_at",
+            "created_at",
+            "updated_at",
+            "allowed_transitions",
+            "active_assignments",
+            "timeline",
+        )
+        read_only_fields = fields

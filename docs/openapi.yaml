@@ -1,0 +1,1014 @@
+openapi: 3.0.3
+info:
+  title: Courier Tracker API
+  version: 1.0.0
+  description: Courier Tracker API schema.
+paths:
+  /api/v1/agent/location:
+    post:
+      operationId: v1_agent_location_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocationPing'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LocationPing'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LocationPing'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocationPing'
+          description: ''
+  /api/v1/agent/tasks:
+    get:
+      operationId: v1_agent_tasks_list
+      tags:
+      - v1
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Shipment'
+          description: ''
+  /api/v1/auth/csrf:
+    get:
+      operationId: v1_auth_csrf_retrieve
+      tags:
+      - v1
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CSRFResponse'
+          description: ''
+  /api/v1/auth/login:
+    post:
+      operationId: v1_auth_login_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Login'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Login'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Login'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+  /api/v1/auth/logout:
+    post:
+      operationId: v1_auth_logout_create
+      tags:
+      - v1
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: Logged out.
+  /api/v1/auth/me:
+    get:
+      operationId: v1_auth_me_retrieve
+      tags:
+      - v1
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+  /api/v1/auth/register:
+    post:
+      operationId: v1_auth_register_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Register'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Register'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Register'
+        required: true
+      security:
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+  /api/v1/ops/agents:
+    get:
+      operationId: v1_ops_agents_list
+      tags:
+      - v1
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OpsAgent'
+          description: ''
+  /api/v1/ops/shipments:
+    get:
+      operationId: v1_ops_shipments_list
+      parameters:
+      - in: query
+        name: destination_hub
+        schema:
+          type: number
+      - in: query
+        name: origin_hub
+        schema:
+          type: number
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - CANCELLED
+          - CREATED
+          - DELIVERED
+          - DELIVERY_FAILED
+          - IN_TRANSIT
+          - OUT_FOR_DELIVERY
+          - PICKED_UP
+          - PICKUP_ASSIGNED
+          - RETURNED
+          - RTO_IN_TRANSIT
+        description: |-
+          * `CREATED` - Created
+          * `PICKUP_ASSIGNED` - Pickup assigned
+          * `CANCELLED` - Cancelled
+          * `PICKED_UP` - Picked up
+          * `IN_TRANSIT` - In transit
+          * `OUT_FOR_DELIVERY` - Out for delivery
+          * `DELIVERED` - Delivered
+          * `DELIVERY_FAILED` - Delivery failed
+          * `RTO_IN_TRANSIT` - RTO in transit
+          * `RETURNED` - Returned
+      - in: query
+        name: tracking_number
+        schema:
+          type: string
+      tags:
+      - v1
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedShipmentList'
+          description: ''
+  /api/v1/ops/summary:
+    get:
+      operationId: v1_ops_summary_retrieve
+      tags:
+      - v1
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpsSummary'
+          description: ''
+  /api/v1/public/track/{tracking_number}:
+    get:
+      operationId: v1_public_track_retrieve
+      parameters:
+      - in: path
+        name: tracking_number
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicTracking'
+          description: ''
+  /api/v1/quotes:
+    post:
+      operationId: v1_quotes_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Quote'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Quote'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Quote'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuoteResponse'
+          description: ''
+  /api/v1/shipments:
+    get:
+      operationId: v1_shipments_list
+      parameters:
+      - in: query
+        name: destination_hub
+        schema:
+          type: number
+      - in: query
+        name: origin_hub
+        schema:
+          type: number
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - CANCELLED
+          - CREATED
+          - DELIVERED
+          - DELIVERY_FAILED
+          - IN_TRANSIT
+          - OUT_FOR_DELIVERY
+          - PICKED_UP
+          - PICKUP_ASSIGNED
+          - RETURNED
+          - RTO_IN_TRANSIT
+        description: |-
+          * `CREATED` - Created
+          * `PICKUP_ASSIGNED` - Pickup assigned
+          * `CANCELLED` - Cancelled
+          * `PICKED_UP` - Picked up
+          * `IN_TRANSIT` - In transit
+          * `OUT_FOR_DELIVERY` - Out for delivery
+          * `DELIVERED` - Delivered
+          * `DELIVERY_FAILED` - Delivery failed
+          * `RTO_IN_TRANSIT` - RTO in transit
+          * `RETURNED` - Returned
+      - in: query
+        name: tracking_number
+        schema:
+          type: string
+      tags:
+      - v1
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedShipmentList'
+          description: ''
+    post:
+      operationId: v1_shipments_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateShipment'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CreateShipment'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CreateShipment'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shipment'
+          description: ''
+  /api/v1/shipments/{shipment_id}:
+    get:
+      operationId: v1_shipments_retrieve
+      parameters:
+      - in: path
+        name: shipment_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shipment'
+          description: ''
+  /api/v1/shipments/{shipment_id}/assignments:
+    post:
+      operationId: v1_shipments_assignments_create
+      parameters:
+      - in: path
+        name: shipment_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Assignment'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Assignment'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Assignment'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentResponse'
+          description: ''
+  /api/v1/shipments/{shipment_id}/live:
+    get:
+      operationId: v1_shipments_live_retrieve
+      parameters:
+      - in: path
+        name: shipment_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShipmentLive'
+          description: ''
+  /api/v1/shipments/{shipment_id}/transitions:
+    post:
+      operationId: v1_shipments_transitions_create
+      parameters:
+      - in: path
+        name: shipment_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Transition'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Transition'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Transition'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shipment'
+          description: ''
+components:
+  schemas:
+    ActiveAssignment:
+      type: object
+      properties:
+        id:
+          type: integer
+        agent:
+          type: integer
+        kind:
+          type: string
+        status:
+          type: string
+      required:
+      - agent
+      - id
+      - kind
+      - status
+    Assignment:
+      type: object
+      properties:
+        agent_id:
+          type: integer
+          minimum: 1
+        kind:
+          $ref: '#/components/schemas/KindEnum'
+        replaces_assignment_id:
+          type: integer
+          minimum: 1
+          nullable: true
+      required:
+      - agent_id
+      - kind
+    AssignmentResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        shipment:
+          type: integer
+        agent:
+          type: integer
+        kind:
+          type: string
+        status:
+          type: string
+      required:
+      - agent
+      - id
+      - kind
+      - shipment
+      - status
+    CSRFResponse:
+      type: object
+      properties:
+        detail:
+          type: string
+      required:
+      - detail
+    CreateShipment:
+      type: object
+      properties:
+        sender:
+          $ref: '#/components/schemas/Party'
+        recipient:
+          $ref: '#/components/schemas/Party'
+        weight_grams:
+          type: integer
+          maximum: 30000
+          minimum: 1
+        declared_value_paise:
+          type: integer
+          minimum: 0
+      required:
+      - declared_value_paise
+      - recipient
+      - sender
+      - weight_grams
+    KindEnum:
+      enum:
+      - PICKUP
+      - DELIVERY
+      type: string
+      description: |-
+        * `PICKUP` - Pickup
+        * `DELIVERY` - Delivery
+    LocationPing:
+      type: object
+      properties:
+        lat:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,6})?$
+        lng:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,6})?$
+      required:
+      - lat
+      - lng
+    Login:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          writeOnly: true
+      required:
+      - email
+      - password
+    OpsAgent:
+      type: object
+      properties:
+        id:
+          type: integer
+        user:
+          type: integer
+        email:
+          type: string
+          format: email
+        full_name:
+          type: string
+        hub:
+          type: integer
+        hub_code:
+          type: string
+        is_available:
+          type: boolean
+        last_lat:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,6})?$
+          nullable: true
+        last_lng:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,6})?$
+          nullable: true
+        last_seen_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - email
+      - full_name
+      - hub
+      - hub_code
+      - id
+      - is_available
+      - last_lat
+      - last_lng
+      - last_seen_at
+      - user
+    OpsSummary:
+      type: object
+      properties:
+        counts:
+          type: object
+          additionalProperties:
+            type: integer
+        total:
+          type: integer
+        active_assignments:
+          type: integer
+      required:
+      - active_assignments
+      - counts
+      - total
+    PaginatedShipmentList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Shipment'
+    Party:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 150
+        phone:
+          type: string
+          maxLength: 32
+        address:
+          type: string
+          maxLength: 500
+        pincode:
+          type: string
+          pattern: ^\d{6}$
+      required:
+      - address
+      - name
+      - phone
+      - pincode
+    PublicTimelineItem:
+      type: object
+      properties:
+        status:
+          type: string
+        public_note:
+          type: string
+        time:
+          type: string
+          format: date-time
+      required:
+      - public_note
+      - status
+      - time
+    PublicTracking:
+      type: object
+      properties:
+        tracking_number:
+          type: string
+        status:
+          type: string
+        origin_city:
+          type: string
+        destination_city:
+          type: string
+        timeline:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicTimelineItem'
+          readOnly: true
+      required:
+      - destination_city
+      - origin_city
+      - status
+      - timeline
+      - tracking_number
+    Quote:
+      type: object
+      properties:
+        weight_grams:
+          type: integer
+          maximum: 30000
+          minimum: 1
+        sender_pincode:
+          type: string
+          pattern: ^\d{6}$
+        recipient_pincode:
+          type: string
+          pattern: ^\d{6}$
+        declared_value_paise:
+          type: integer
+          minimum: 0
+      required:
+      - declared_value_paise
+      - recipient_pincode
+      - sender_pincode
+      - weight_grams
+    QuoteResponse:
+      type: object
+      properties:
+        price_paise:
+          type: integer
+          minimum: 0
+        origin_hub_id:
+          type: integer
+        destination_hub_id:
+          type: integer
+      required:
+      - destination_hub_id
+      - origin_hub_id
+      - price_paise
+    Register:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        full_name:
+          type: string
+          maxLength: 150
+        phone:
+          type: string
+          maxLength: 32
+        password:
+          type: string
+          writeOnly: true
+      required:
+      - email
+      - full_name
+      - password
+    RoleEnum:
+      enum:
+      - CUSTOMER
+      - AGENT
+      - OPS
+      type: string
+      description: |-
+        * `CUSTOMER` - Customer
+        * `AGENT` - Agent
+        * `OPS` - Operations
+    Shipment:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        tracking_number:
+          type: string
+          readOnly: true
+        customer:
+          type: integer
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusEnum'
+          readOnly: true
+        sender_name:
+          type: string
+          readOnly: true
+        sender_phone:
+          type: string
+          readOnly: true
+        sender_address:
+          type: string
+          readOnly: true
+        sender_pincode:
+          type: string
+          readOnly: true
+        recipient_name:
+          type: string
+          readOnly: true
+        recipient_phone:
+          type: string
+          readOnly: true
+        recipient_address:
+          type: string
+          readOnly: true
+        recipient_pincode:
+          type: string
+          readOnly: true
+        origin_hub:
+          type: integer
+          readOnly: true
+        destination_hub:
+          type: integer
+          readOnly: true
+        weight_grams:
+          type: integer
+          readOnly: true
+        declared_value_paise:
+          type: integer
+          readOnly: true
+        price_paise:
+          type: integer
+          readOnly: true
+        delivery_attempts:
+          type: integer
+          readOnly: true
+        otp_failed_tries:
+          type: integer
+          readOnly: true
+        out_for_delivery_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        allowed_transitions:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        active_assignments:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActiveAssignment'
+          readOnly: true
+        timeline:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShipmentTimelineItem'
+          readOnly: true
+      required:
+      - active_assignments
+      - allowed_transitions
+      - created_at
+      - customer
+      - declared_value_paise
+      - delivery_attempts
+      - destination_hub
+      - id
+      - origin_hub
+      - otp_failed_tries
+      - out_for_delivery_at
+      - price_paise
+      - recipient_address
+      - recipient_name
+      - recipient_phone
+      - recipient_pincode
+      - sender_address
+      - sender_name
+      - sender_phone
+      - sender_pincode
+      - status
+      - timeline
+      - tracking_number
+      - updated_at
+      - weight_grams
+    ShipmentLive:
+      type: object
+      properties:
+        location:
+          allOf:
+          - $ref: '#/components/schemas/ShipmentLiveLocation'
+          nullable: true
+        stale:
+          type: boolean
+          nullable: true
+      required:
+      - location
+      - stale
+    ShipmentLiveLocation:
+      type: object
+      properties:
+        lat:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,6})?$
+        lng:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,6})?$
+        recorded_at:
+          type: string
+          format: date-time
+      required:
+      - lat
+      - lng
+      - recorded_at
+    ShipmentTimelineItem:
+      type: object
+      properties:
+        status:
+          type: string
+        public_note:
+          type: string
+        time:
+          type: string
+          format: date-time
+      required:
+      - public_note
+      - status
+      - time
+    StatusEnum:
+      enum:
+      - CREATED
+      - PICKUP_ASSIGNED
+      - CANCELLED
+      - PICKED_UP
+      - IN_TRANSIT
+      - OUT_FOR_DELIVERY
+      - DELIVERED
+      - DELIVERY_FAILED
+      - RTO_IN_TRANSIT
+      - RETURNED
+      type: string
+      description: |-
+        * `CREATED` - Created
+        * `PICKUP_ASSIGNED` - Pickup assigned
+        * `CANCELLED` - Cancelled
+        * `PICKED_UP` - Picked up
+        * `IN_TRANSIT` - In transit
+        * `OUT_FOR_DELIVERY` - Out for delivery
+        * `DELIVERED` - Delivered
+        * `DELIVERY_FAILED` - Delivery failed
+        * `RTO_IN_TRANSIT` - RTO in transit
+        * `RETURNED` - Returned
+    Transition:
+      type: object
+      properties:
+        to_status:
+          type: string
+        otp:
+          type: string
+        reason:
+          type: string
+        hub_id:
+          type: integer
+          minimum: 1
+        note:
+          type: string
+      required:
+      - to_status
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+        full_name:
+          type: string
+          maxLength: 150
+        phone:
+          type: string
+          maxLength: 32
+        role:
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          readOnly: true
+      required:
+      - email
+      - full_name
+      - id
+      - role
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sessionid

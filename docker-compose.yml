@@ -1,0 +1,127 @@
+services:
+  web:
+    build:
+      context: .
+    environment:
+      SECRET_KEY: ${SECRET_KEY:-local-compose-only-not-for-production}
+      DEBUG: ${DEBUG:-false}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://courier:courier@db:5432/courier}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
+      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-http://localhost:8000}
+      SECURE_SSL_REDIRECT: ${SECURE_SSL_REDIRECT:-false}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      CSRF_COOKIE_SECURE: ${CSRF_COOKIE_SECURE:-false}
+      SECURE_HSTS_SECONDS: ${SECURE_HSTS_SECONDS:-0}
+      SECURE_HSTS_INCLUDE_SUBDOMAINS: ${SECURE_HSTS_INCLUDE_SUBDOMAINS:-false}
+      SECURE_HSTS_PRELOAD: ${SECURE_HSTS_PRELOAD:-false}
+      TRUST_PROXY_SSL: ${TRUST_PROXY_SSL:-false}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      NUM_PROXIES: ${NUM_PROXIES:-0}
+      LOGIN_THROTTLE_RATE: ${LOGIN_THROTTLE_RATE:-5/min}
+      REGISTER_THROTTLE_RATE: ${REGISTER_THROTTLE_RATE:-5/min}
+      SEED_PASSWORD: ${SEED_PASSWORD:-}
+      OTP_SECRET: ${OTP_SECRET:-local-compose-otp-secret-not-for-production}
+      NOTIFICATION_DISPATCH: ${NOTIFICATION_DISPATCH:-inline}
+      NOTIFICATION_CHANNEL: ${NOTIFICATION_CHANNEL:-console}
+      REDIS_URL: redis://redis:6379/0
+      PUBLIC_TRACKING_THROTTLE_RATE: ${PUBLIC_TRACKING_THROTTLE_RATE:-30/min}
+      AGENT_LOCATION_THROTTLE_RATE: ${AGENT_LOCATION_THROTTLE_RATE:-60/min}
+      PORT: 8000
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: courier
+      POSTGRES_USER: courier
+      POSTGRES_PASSWORD: courier
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    ports:
+      - "55432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U courier -d courier"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  worker:
+    build:
+      context: .
+    command:
+      - celery
+      - -A
+      - config
+      - worker
+      - --loglevel=INFO
+    environment:
+      SECRET_KEY: ${SECRET_KEY:-local-compose-only-not-for-production}
+      DEBUG: ${DEBUG:-false}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://courier:courier@db:5432/courier}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
+      REDIS_URL: redis://redis:6379/0
+      OTP_SECRET: ${OTP_SECRET:-local-compose-otp-secret-not-for-production}
+      NOTIFICATION_DISPATCH: ${NOTIFICATION_DISPATCH:-inline}
+      NOTIFICATION_CHANNEL: ${NOTIFICATION_CHANNEL:-console}
+    depends_on:
+      web:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  beat:
+    build:
+      context: .
+    command:
+      - celery
+      - -A
+      - config
+      - beat
+      - --loglevel=INFO
+      - --scheduler
+      - django_celery_beat.schedulers:DatabaseScheduler
+    environment:
+      SECRET_KEY: ${SECRET_KEY:-local-compose-only-not-for-production}
+      DEBUG: ${DEBUG:-false}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://courier:courier@db:5432/courier}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
+      REDIS_URL: redis://redis:6379/0
+      OTP_SECRET: ${OTP_SECRET:-local-compose-otp-secret-not-for-production}
+      NOTIFICATION_DISPATCH: ${NOTIFICATION_DISPATCH:-celery}
+      NOTIFICATION_CHANNEL: ${NOTIFICATION_CHANNEL:-console}
+    depends_on:
+      web:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:
