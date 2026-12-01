@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import { useAuth } from "../auth/useAuth";
 import { ErrorState, LoadingState } from "../components/States";
@@ -8,6 +8,7 @@ import { ErrorState, LoadingState } from "../components/States";
 const labels: Record<string, string> = { PICKED_UP: "Mark picked up", IN_TRANSIT: "Hub scan: mark in transit", OUT_FOR_DELIVERY: "Start delivery", DELIVERED: "Confirm delivery", DELIVERY_FAILED: "Mark delivery failed", RTO_IN_TRANSIT: "Start return to origin", RETURNED: "Mark returned", CANCELLED: "Cancel shipment" };
 export default function ShipmentDetailPage() {
   const id = Number(useParams().id);
+  const navigate = useNavigate();
   const { user } = useAuth();
   const qc = useQueryClient();
   const detail = useQuery({ queryKey: ["shipment", id], queryFn: () => api.shipment(id), enabled: Number.isFinite(id) });
@@ -33,7 +34,7 @@ export default function ShipmentDetailPage() {
     send(); const timer = window.setInterval(send, 15_000);
     return () => { stopped = true; window.clearInterval(timer); };
   }, [share, isActiveDelivery]);
-  const transition = useMutation({ mutationFn: ({ to, key }: { to: string; key: string; intent: string }) => api.transition(id, { to_status: to, ...(to === "DELIVERED" ? { otp } : {}), ...(to === "DELIVERY_FAILED" ? { reason } : {}), ...(to === "IN_TRANSIT" ? { hub_id: Number(hub || shipment?.origin_hub) } : {}) }, key), onSuccess: async (_, vars) => { keys.current.delete(vars.intent); setActionError(""); setOtp(""); setReason(""); setLocationError(""); if (vars.to === "DELIVERED" || vars.to === "DELIVERY_FAILED") setShare(false); await Promise.all([qc.invalidateQueries({ queryKey: ["shipment", id] }), qc.invalidateQueries({ queryKey: ["agent-tasks"] }), qc.invalidateQueries({ queryKey: ["ops-shipments"] }), qc.invalidateQueries({ queryKey: ["ops-summary"] })]); }, onError: async (e: unknown) => { setActionError(e instanceof ApiError && e.status === 409 ? "This shipment changed before the action was saved. Latest status and available actions have been refreshed." : e instanceof Error ? e.message : "Action failed."); if (e instanceof ApiError && e.status === 409) await detail.refetch(); } });
+  const transition = useMutation({ mutationFn: ({ to, key }: { to: string; key: string; intent: string }) => api.transition(id, { to_status: to, ...(to === "DELIVERED" ? { otp } : {}), ...(to === "DELIVERY_FAILED" ? { reason } : {}), ...(to === "IN_TRANSIT" ? { hub_id: Number(hub || shipment?.origin_hub) } : {}) }, key), onSuccess: async (_, vars) => { keys.current.delete(vars.intent); setActionError(""); setOtp(""); setReason(""); setLocationError(""); if (vars.to === "DELIVERED" || vars.to === "DELIVERY_FAILED") setShare(false); if (user?.role === "AGENT" && (vars.to === "PICKED_UP" || vars.to === "DELIVERED")) { await Promise.all([qc.invalidateQueries({ queryKey: ["agent-tasks"] }), qc.invalidateQueries({ queryKey: ["ops-shipments"] }), qc.invalidateQueries({ queryKey: ["ops-summary"] })]); navigate("/app/tasks", { replace: true }); return; } await Promise.all([qc.invalidateQueries({ queryKey: ["shipment", id] }), qc.invalidateQueries({ queryKey: ["agent-tasks"] }), qc.invalidateQueries({ queryKey: ["ops-shipments"] }), qc.invalidateQueries({ queryKey: ["ops-summary"] })]); }, onError: async (e: unknown) => { setActionError(e instanceof ApiError && e.status === 409 ? "This shipment changed before the action was saved. Latest status and available actions have been refreshed." : e instanceof Error ? e.message : "Action failed."); if (e instanceof ApiError && e.status === 409) await detail.refetch(); } });
   const act = (to: string) => { const intent = JSON.stringify([to, to === "DELIVERED" ? otp : "", to === "DELIVERY_FAILED" ? reason : "", to === "IN_TRANSIT" ? hub : ""]); let key = keys.current.get(intent); if (!key) { key = crypto.randomUUID(); keys.current.set(intent, key); } transition.mutate({ to, key, intent }); };
   const sendSample = async () => { setSampleBusy(true); setLocationError(""); try { await api.sendLocation({ lat: "12.9716", lng: "77.5946" }); } catch (e) { setLocationError(e instanceof Error ? e.message : "Could not send sample location."); } finally { setSampleBusy(false); } };
   if (!Number.isFinite(id)) return <ErrorState title="Invalid shipment" />;

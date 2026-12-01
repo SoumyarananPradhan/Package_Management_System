@@ -11,7 +11,7 @@ vi.mock("../auth/useAuth", () => ({ useAuth: () => auth }));
 const makeShipment = (overrides: Partial<Shipment> = {}): Shipment => ({ id: 3, tracking_number: "CT123", customer: 4, status: "PICKUP_ASSIGNED", sender_name: "A", sender_phone: "", sender_address: "", sender_pincode: "", recipient_name: "B", recipient_phone: "", recipient_address: "", recipient_pincode: "", origin_hub: 1, destination_hub: 2, weight_grams: 100, declared_value_paise: 0, price_paise: 5000, delivery_attempts: 0, otp_failed_tries: 0, out_for_delivery_at: null, created_at: "", updated_at: "", allowed_transitions: ["PICKED_UP"], active_assignments: [], timeline: [], ...overrides });
 function renderDetail() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/app/shipments/3"]}><Routes><Route path="/app/shipments/:id" element={<ShipmentDetailPage />} /></Routes></MemoryRouter></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/app/shipments/3"]}><Routes><Route path="/app/shipments/:id" element={<ShipmentDetailPage />} /><Route path="/app/tasks" element={<p>Task list</p>} /></Routes></MemoryRouter></QueryClientProvider>);
 }
 describe("ShipmentDetailPage", () => {
   beforeEach(() => { cleanup(); vi.restoreAllMocks(); auth.user = { id: 9, role: "AGENT" }; });
@@ -70,10 +70,18 @@ describe("ShipmentDetailPage", () => {
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     fireEvent.change(screen.getByLabelText("Delivery OTP"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm delivery" }));
-    await screen.findByText("Location sharing is available during an active delivery only.");
-    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    await screen.findByText("Task list");
+    expect(read).toHaveBeenCalledTimes(1);
     const count = send.mock.calls.length;
     await new Promise((resolve) => window.setTimeout(resolve, 25));
     expect(send).toHaveBeenCalledTimes(count);
+  });
+  it("returns an agent to tasks after pickup", async () => {
+    const pickedUp = makeShipment({ status: "PICKED_UP", allowed_transitions: [] });
+    vi.spyOn(api, "shipment").mockResolvedValue(makeShipment());
+    vi.spyOn(api, "transition").mockResolvedValue(pickedUp);
+    renderDetail();
+    fireEvent.click(await screen.findByRole("button", { name: "Mark picked up" }));
+    expect(await screen.findByText("Task list")).toBeInTheDocument();
   });
 });

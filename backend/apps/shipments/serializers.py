@@ -67,6 +67,29 @@ class ShipmentSerializer(serializers.ModelSerializer):
     active_assignments = serializers.SerializerMethodField()
     timeline = serializers.SerializerMethodField()
 
+    def to_representation(self, instance):
+        representation = super().to_representation(instance)
+        request = self.context.get("request")
+        if request is not None and request.user.role == "AGENT":
+            has_active_task = any(
+                assignment.agent_id == request.user.id
+                and assignment.status == "ACTIVE"
+                for assignment in instance.assignments.all()
+            )
+            if not has_active_task:
+                for field in (
+                    "sender_name",
+                    "sender_phone",
+                    "sender_address",
+                    "sender_pincode",
+                    "recipient_name",
+                    "recipient_phone",
+                    "recipient_address",
+                    "recipient_pincode",
+                ):
+                    representation.pop(field, None)
+        return representation
+
     @extend_schema_field(serializers.ListField(child=serializers.CharField()))
     def get_allowed_transitions(self, obj):
         request = self.context.get("request")

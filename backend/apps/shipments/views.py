@@ -27,7 +27,7 @@ from .filters import ShipmentFilter
 from .idempotency import canonical_request_hash, idempotent_request
 from .models import Assignment, Shipment
 from .public_tracking import TRACKING_NUMBER_RE, PublicTrackingSerializer
-from .selectors import shipment_queryset_for
+from .selectors import shipment_queryset_for, shipment_visible_queryset_for
 from .serializers import (
     CreateShipmentSerializer,
     QuoteSerializer,
@@ -135,7 +135,7 @@ class ShipmentDetailView(APIView):
     @extend_schema(responses=ShipmentSerializer)
     def get(self, request, shipment_id):
         shipment = (
-            shipment_queryset_for(request.user)
+            shipment_visible_queryset_for(request.user)
             .select_related("customer", "origin_hub", "destination_hub")
             .prefetch_related("tracking_events", "assignments")
             .filter(pk=shipment_id)
