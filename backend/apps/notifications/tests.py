@@ -77,7 +77,6 @@ class OutboxDispatchTests(NotificationSetupMixin, TestCase):
             status=Assignment.Status.ACTIVE,
             assigned_by=self.customer,
         )
-        os = __import__("os")
         os.environ["OTP_SECRET"] = "test-otp-secret"
 
         result = transition_shipment(

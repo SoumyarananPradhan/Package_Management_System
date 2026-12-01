@@ -144,10 +144,12 @@ class EndpointRoleOwnershipTests(TestCase):
                 )
 
         self.client.force_authenticate(self.agent)
-        self.assertEqual(self.client.post("/api/v1/agent/location", body).status_code, 201)
+        response = self.client.post("/api/v1/agent/location", body)
+        self.assertEqual(response.status_code, 201)
 
         self.client.force_authenticate(self.stranger)
-        self.assertEqual(self.client.post("/api/v1/agent/location", body).status_code, 409)
+        response = self.client.post("/api/v1/agent/location", body)
+        self.assertEqual(response.status_code, 409)
 
     def test_shipment_creation_is_customer_only(self):
         body = {
