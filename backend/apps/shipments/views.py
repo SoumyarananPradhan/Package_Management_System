@@ -74,6 +74,8 @@ class ShipmentListView(GenericAPIView):
 
     @extend_schema(responses=ShipmentSerializer(many=True))
     def get(self, request):
+        if request.user.role not in ("CUSTOMER", "OPS"):
+            raise PermissionDenied("Only customers and operations may list shipments.")
         queryset = shipment_queryset_for(request.user).select_related(
             "customer",
             "origin_hub",
