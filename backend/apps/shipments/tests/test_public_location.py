@@ -1,7 +1,9 @@
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -171,3 +173,15 @@ class PublicAndLocationTests(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 409)
+
+    def test_location_ping_locks_the_eligible_shipment_during_write(self):
+        self.client.force_authenticate(self.agent)
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.post(
+                "/api/v1/agent/location",
+                {"lat": "17.385000", "lng": "78.486700"},
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(any("FOR UPDATE" in query["sql"].upper() for query in queries))

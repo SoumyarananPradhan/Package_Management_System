@@ -1,12 +1,12 @@
-from django.utils import timezone
 from drf_spectacular.utils import extend_schema
-from rest_framework.exceptions import APIException, PermissionDenied
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.views import APIView
 
-from .models import Hub, LocationPing
+from .models import Hub
 from .serializers import HubOptionSerializer, LocationPingSerializer
+from .services import create_location_ping
 
 
 class OpsHubsView(APIView):
@@ -26,12 +26,6 @@ class AgentLocationThrottle(SimpleRateThrottle):
         return self.cache_format % {"scope": self.scope, "ident": ident}
 
 
-class LocationConflict(APIException):
-    status_code = 409
-    default_detail = "Location updates are allowed only while out for delivery."
-    default_code = "location_conflict"
-
-
 class AgentLocationView(APIView):
     throttle_classes = (AgentLocationThrottle,)
     @extend_schema(
@@ -43,23 +37,9 @@ class AgentLocationView(APIView):
             raise PermissionDenied("Only agents may submit location.")
         serializer = LocationPingSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        from apps.shipments.models import Assignment, Shipment
-        active_delivery = Assignment.objects.filter(
-            agent=request.user,
-            kind=Assignment.Kind.DELIVERY,
-            status=Assignment.Status.ACTIVE,
-            shipment__status=Shipment.Status.OUT_FOR_DELIVERY,
-        ).exists()
-        if not active_delivery:
-            raise LocationConflict()
-        ping = LocationPing.objects.create(
+        ping = create_location_ping(
             agent=request.user,
             lat=serializer.validated_data["lat"],
             lng=serializer.validated_data["lng"],
         )
-        profile = request.user.agent_profile
-        profile.last_lat = ping.lat
-        profile.last_lng = ping.lng
-        profile.last_seen_at = timezone.now()
-        profile.save(update_fields=["last_lat", "last_lng", "last_seen_at"])
         return Response(LocationPingSerializer(ping).data, status=201)
