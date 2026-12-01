@@ -21,6 +21,20 @@ describe("ShipmentDetailPage", () => {
     expect(await screen.findByRole("button", { name: "Mark picked up" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Start delivery" })).not.toBeInTheDocument();
   });
+  it("enables location sharing for an active delivery without OPS-only assignments", async () => {
+    vi.spyOn(api, "shipment").mockResolvedValue(makeShipment({ status: "OUT_FOR_DELIVERY", allowed_transitions: ["DELIVERED", "DELIVERY_FAILED"], active_assignments: [] }));
+    renderDetail();
+    expect(await screen.findByLabelText("Share location")).toBeEnabled();
+  });
+  it("shows a clear message and turns sharing off when permission is denied", async () => {
+    vi.spyOn(api, "shipment").mockResolvedValue(makeShipment({ status: "OUT_FOR_DELIVERY", allowed_transitions: ["DELIVERED", "DELIVERY_FAILED"] }));
+    Object.defineProperty(navigator, "geolocation", { configurable: true, value: { getCurrentPosition: (_success: PositionCallback, error: PositionErrorCallback) => error({ code: 1, PERMISSION_DENIED: 1, message: "Permission denied" } as GeolocationPositionError) } });
+    renderDetail();
+    const checkbox = await screen.findByLabelText("Share location");
+    fireEvent.click(checkbox);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/permission was denied/i);
+    expect(checkbox).not.toBeChecked();
+  });
   it("refetches on 409 and explains that the shipment changed", async () => {
     const read = vi.spyOn(api, "shipment").mockResolvedValue(makeShipment());
     vi.spyOn(api, "transition").mockRejectedValue(new ApiError(409, "conflict", "Stale state"));
@@ -31,7 +45,7 @@ describe("ShipmentDetailPage", () => {
   });
   it("stops location polling after the active delivery ends", async () => {
     auth.user = { id: 9, role: "AGENT" };
-    const current = makeShipment({ status: "OUT_FOR_DELIVERY", allowed_transitions: ["DELIVERED"], active_assignments: [{ id: 1, agent: 9, kind: "DELIVERY", status: "ACTIVE" }] });
+    const current = makeShipment({ status: "OUT_FOR_DELIVERY", allowed_transitions: ["DELIVERED", "DELIVERY_FAILED"], active_assignments: [{ id: 1, agent: 9, kind: "DELIVERY", status: "ACTIVE" }] });
     const delivered = makeShipment({ status: "DELIVERED", allowed_transitions: [], active_assignments: [{ id: 1, agent: 9, kind: "DELIVERY", status: "COMPLETED" }] });
     const read = vi.spyOn(api, "shipment").mockResolvedValueOnce(current).mockResolvedValue(delivered);
     const send = vi.spyOn(api, "sendLocation").mockResolvedValue({ lat: "1", lng: "2" });

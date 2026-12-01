@@ -20,7 +20,7 @@ export default function ShipmentDetailPage() {
   const [sampleBusy, setSampleBusy] = useState(false);
   const keys = useRef(new Map<string, string>());
   const shipment = detail.data;
-  const isActiveDelivery = shipment?.status === "OUT_FOR_DELIVERY" && shipment.active_assignments.some((a) => a.kind === "DELIVERY" && a.status === "ACTIVE" && a.agent === user?.id);
+  const isActiveDelivery = shipment?.status === "OUT_FOR_DELIVERY" && shipment.allowed_transitions.includes("DELIVERY_FAILED");
   useEffect(() => {
     if (!share || !isActiveDelivery) return;
     if (!navigator.geolocation) return;
