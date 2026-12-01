@@ -9,14 +9,14 @@ export default function ColdStartNotice() {
     const timer = window.setTimeout(() => setShow(true), 4000);
     const timeout = window.setTimeout(() => setSlow(true), 8000);
     fetch("/healthz")
-      .then((response) => {
-        if (active && response.ok) setShow(false);
-      })
-      .catch(() => {
-        if (active) setShow(true);
-      })
+      .catch(() => undefined)
       .finally(() => {
-        if (active) setSlow(false);
+        if (active) {
+          window.clearTimeout(timer);
+          window.clearTimeout(timeout);
+          setShow(false);
+          setSlow(false);
+        }
       });
     return () => {
       active = false;
