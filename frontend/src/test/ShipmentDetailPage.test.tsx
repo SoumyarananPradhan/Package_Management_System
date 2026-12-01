@@ -35,6 +35,19 @@ describe("ShipmentDetailPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/permission was denied/i);
     expect(checkbox).not.toBeChecked();
   });
+  it("defaults hub scans to the origin and offers hubs by name and city", async () => {
+    auth.user = { id: 1, role: "OPS" };
+    vi.spyOn(api, "shipment").mockResolvedValue(makeShipment({ allowed_transitions: ["IN_TRANSIT"], origin_hub: 1 }));
+    vi.spyOn(api, "opsHubs").mockResolvedValue([
+      { id: 1, name: "Hyderabad Central", city: "Hyderabad" },
+      { id: 2, name: "Bengaluru North", city: "Bengaluru" },
+    ]);
+    renderDetail();
+    const select = await screen.findByLabelText("Hub scan");
+    await waitFor(() => expect(select).toHaveValue("1"));
+    expect(screen.getByRole("option", { name: "Hyderabad Central · Hyderabad" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Bengaluru North · Bengaluru" })).toBeInTheDocument();
+  });
   it("refetches on 409 and explains that the shipment changed", async () => {
     const read = vi.spyOn(api, "shipment").mockResolvedValue(makeShipment());
     vi.spyOn(api, "transition").mockRejectedValue(new ApiError(409, "conflict", "Stale state"));

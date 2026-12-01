@@ -1,5 +1,13 @@
 from rest_framework import serializers
 
+from .models import Hub
+
+
+class HubOptionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Hub
+        fields = ("id", "name", "city")
+
 
 class LocationPingSerializer(serializers.Serializer):
     lat = serializers.DecimalField(

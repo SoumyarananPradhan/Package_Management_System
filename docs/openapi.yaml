@@ -152,6 +152,22 @@ paths:
                 items:
                   $ref: '#/components/schemas/OpsAgent'
           description: ''
+  /api/v1/ops/hubs:
+    get:
+      operationId: v1_ops_hubs_list
+      tags:
+      - v1
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HubOption'
+          description: ''
   /api/v1/ops/shipments:
     get:
       operationId: v1_ops_shipments_list
@@ -624,6 +640,19 @@ components:
       - last_lng
       - last_seen_at
       - user
+    HubOption:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        city:
+          type: string
+      required:
+      - city
+      - id
+      - name
     OpsSummary:
       type: object
       properties:

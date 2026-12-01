@@ -132,6 +132,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ops/hubs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_ops_hubs_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ops/shipments": {
         parameters: {
             query?: never;
@@ -339,6 +355,11 @@ export interface components {
             last_lng: string | null;
             /** Format: date-time */
             last_seen_at: string | null;
+        };
+        HubOption: {
+            id: number;
+            name: string;
+            city: string;
         };
         OpsSummary: {
             counts: {
@@ -657,6 +678,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OpsAgent"][];
+                };
+            };
+        };
+    };
+    v1_ops_hubs_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HubOption"][];
                 };
             };
         };

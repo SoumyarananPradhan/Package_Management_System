@@ -7,6 +7,7 @@ export type QuoteResponse = components["schemas"]["QuoteResponse"];
 export type PublicTracking = components["schemas"]["PublicTracking"];
 export type ShipmentLive = components["schemas"]["ShipmentLive"];
 export type OpsAgent = components["schemas"]["OpsAgent"];
+export type HubOption = components["schemas"]["HubOption"];
 export type OpsFilters = { status?: string; origin_hub?: number; destination_hub?: number; tracking_number?: string; page?: number; page_size?: number };
 
 export type ApiFieldErrors = Record<string, string | string[] | unknown>;
@@ -183,6 +184,7 @@ export const api = {
     return apiRequest<components["schemas"]["PaginatedShipmentList"]>(`/api/v1/ops/shipments?${query.toString()}`);
   },
   opsAgents: () => apiRequest<OpsAgent[]>("/api/v1/ops/agents"),
+  opsHubs: () => apiRequest<HubOption[]>("/api/v1/ops/hubs"),
   opsSummary: () => apiRequest<components["schemas"]["OpsSummary"]>("/api/v1/ops/summary"),
   assign: (id: number, body: components["schemas"]["Assignment"]) =>
     apiRequest<components["schemas"]["AssignmentResponse"]>(`/api/v1/shipments/${id}/assignments`, { method: "POST", body: JSON.stringify(body) }),

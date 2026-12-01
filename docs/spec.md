@@ -66,7 +66,7 @@ POST shipments/{id}/transitions  needs Idempotency-Key;
                                  {to_status, otp?, reason?, hub_id?, note?}
 POST shipments/{id}/assignments  OPS
 GET shipments/{id}/live          owner or OPS
-GET ops/shipments, ops/agents, ops/summary
+GET ops/shipments, ops/agents, ops/hubs, ops/summary (OPS only)
 GET agent/tasks ; POST agent/location
 GET public/track/{tracking_number}
 Outside /api: GET /healthz (no database), GET /readyz (checks database)
