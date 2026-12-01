@@ -54,7 +54,8 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
     ports:
-      - "55432:5432"
+      - target: 5432
+        host_ip: 127.0.0.1
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U courier -d courier"]
       interval: 5s
