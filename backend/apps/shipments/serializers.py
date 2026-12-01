@@ -114,9 +114,8 @@ class ShipmentSerializer(serializers.ModelSerializer):
                 "kind": assignment.kind,
                 "status": assignment.status,
             }
-            for assignment in obj.assignments.filter(status="ACTIVE").select_related(
-                "agent"
-            )
+            for assignment in obj.assignments.all()
+            if assignment.status == "ACTIVE"
         ]
 
     @extend_schema_field(ShipmentTimelineItemSerializer(many=True))

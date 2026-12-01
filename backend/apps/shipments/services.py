@@ -201,8 +201,15 @@ def _queue_outbox_for_event(*, event, shipment, from_status, to_status):
 
 
 def allowed_transitions_for(shipment, user):
+    assignments = list(shipment.assignments.all())
     allowed = []
-    if not _shipment_is_visible(shipment, user):
+    if user.role == User.Role.AGENT and not any(
+        assignment.agent_id == user.id
+        and assignment.status == Assignment.Status.ACTIVE
+        for assignment in assignments
+    ):
+        return allowed
+    if user.role == User.Role.CUSTOMER and shipment.customer_id != user.id:
         return allowed
     for (from_status, to_status), rule in TRANSITIONS.items():
         if from_status != shipment.status or rule.get("internal"):
@@ -210,8 +217,20 @@ def allowed_transitions_for(shipment, user):
         if user.role not in rule["roles"]:
             continue
         kind = rule.get("assignment_kind")
-        if kind and _active_assignment(shipment, kind) is None:
-            continue
+        if kind:
+            active = next(
+                (
+                    assignment
+                    for assignment in assignments
+                    if assignment.kind == kind
+                    and assignment.status == Assignment.Status.ACTIVE
+                ),
+                None,
+            )
+            if active is None or (
+                user.role == User.Role.AGENT and active.agent_id != user.id
+            ):
+                continue
         if shipment.status == Shipment.Status.DELIVERY_FAILED and (
             to_status == Shipment.Status.OUT_FOR_DELIVERY
             and shipment.delivery_attempts >= 3
