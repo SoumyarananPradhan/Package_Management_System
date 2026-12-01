@@ -13,7 +13,7 @@ from rest_framework.exceptions import APIException, PermissionDenied
 from apps.accounts.models import User
 from apps.tracking.models import AgentProfile, Hub, TrackingEvent
 
-from .models import Assignment, OutboxMessage, Shipment
+from .models import Assignment, IdempotencyKey, OutboxMessage, Shipment
 from .pricing import calculate_price_paise
 from .state_machine import TRANSITIONS
 from .tracking_numbers import generate_tracking_number
@@ -249,6 +249,12 @@ def derive_delivery_otp(shipment):
     digits = int.from_bytes(digest, "big") % 1000000
     return f"{digits:06d}"
 
+
+
+def prune_expired_idempotency_keys():
+    cutoff = timezone.now() - timedelta(hours=24)
+    deleted, _ = IdempotencyKey.objects.filter(created_at__lt=cutoff).delete()
+    return deleted
 
 def transition_shipment(
     *,

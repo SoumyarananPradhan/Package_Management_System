@@ -1,11 +1,15 @@
 import hashlib
 import json
+from datetime import timedelta
 
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 from rest_framework.exceptions import APIException
 
 from .models import IdempotencyKey
+
+IDEMPOTENCY_KEY_TTL = timedelta(hours=24)
 
 
 class IdempotencyConflict(APIException):
@@ -45,6 +49,12 @@ def idempotent_request(*, user, key, request_hash, work):
             .filter(user=user, key=key)
             .first()
         )
+        if (
+            existing is not None
+            and existing.created_at <= timezone.now() - IDEMPOTENCY_KEY_TTL
+        ):
+            existing.delete()
+            existing = None
         if existing is not None:
             if existing.request_hash != request_hash:
                 raise IdempotencyConflict()

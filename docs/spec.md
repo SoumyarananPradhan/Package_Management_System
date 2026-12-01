@@ -18,7 +18,8 @@ Models:
   public_note, internal_note, created_at. Append-only.
 - LocationPing: agent, lat, lng, recorded_at (server time)
 - IdempotencyKey: user, key, request_hash, response_status,
-  response_body, created_at. Unique (user, key).
+  response_body, created_at. Unique (user, key). Expires after 24 hours;
+  expired keys may be reused and a periodic cleanup removes expired rows.
 - OutboxMessage: event_type, shipment, payload (no secrets),
   status (PENDING|SENT|FAILED), attempts, available_at, sent_at, last_error
 

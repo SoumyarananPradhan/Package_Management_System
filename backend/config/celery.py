@@ -17,4 +17,8 @@ app.conf.beat_schedule = {
         "task": "apps.tracking.tasks.prune_location_pings",
         "schedule": 60.0,
     },
+    "prune-idempotency-keys-every-hour": {
+        "task": "apps.shipments.tasks.prune_idempotency_keys",
+        "schedule": 3600.0,
+    },
 }
