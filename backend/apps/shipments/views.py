@@ -31,6 +31,7 @@ from .selectors import shipment_queryset_for, shipment_visible_queryset_for
 from .serializers import (
     CreateShipmentSerializer,
     QuoteSerializer,
+    ShipmentDetailSerializer,
     ShipmentSerializer,
 )
 from .services import (
@@ -132,7 +133,7 @@ class ShipmentListView(GenericAPIView):
 
 
 class ShipmentDetailView(APIView):
-    @extend_schema(responses=ShipmentSerializer)
+    @extend_schema(responses=ShipmentDetailSerializer)
     def get(self, request, shipment_id):
         shipment = (
             shipment_visible_queryset_for(request.user)
@@ -144,9 +145,14 @@ class ShipmentDetailView(APIView):
         if shipment is None:
             from django.http import Http404
             raise Http404
-        return Response(
-            ShipmentSerializer(shipment, context={"request": request}).data
+        response = Response(
+            ShipmentDetailSerializer(
+                shipment,
+                context={"request": request},
+            ).data
         )
+        response["Cache-Control"] = "no-store"
+        return response
 
 
 class ShipmentTransitionView(APIView):

@@ -457,6 +457,37 @@ export interface components {
             readonly active_assignments: components["schemas"]["ActiveAssignment"][];
             readonly timeline: components["schemas"]["ShipmentTimelineItem"][];
         };
+        ShipmentDetail: {
+            readonly id: number;
+            readonly tracking_number: string;
+            readonly customer: number;
+            readonly status: components["schemas"]["StatusEnum"];
+            readonly sender_name: string;
+            readonly sender_phone: string;
+            readonly sender_address: string;
+            readonly sender_pincode: string;
+            readonly recipient_name: string;
+            readonly recipient_phone: string;
+            readonly recipient_address: string;
+            readonly recipient_pincode: string;
+            readonly origin_hub: number;
+            readonly destination_hub: number;
+            readonly weight_grams: number;
+            readonly declared_value_paise: number;
+            readonly price_paise: number;
+            readonly delivery_attempts: number;
+            readonly otp_failed_tries: number;
+            /** Format: date-time */
+            readonly out_for_delivery_at: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+            readonly allowed_transitions: string[];
+            readonly active_assignments: components["schemas"]["ActiveAssignment"][];
+            readonly timeline: components["schemas"]["ShipmentTimelineItem"][];
+            readonly delivery_otp: string | null;
+        };
         ShipmentLive: {
             location: components["schemas"]["ShipmentLiveLocation"] | null;
             stale: boolean | null;
@@ -887,7 +918,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Shipment"];
+                    "application/json": components["schemas"]["ShipmentDetail"];
                 };
             };
         };

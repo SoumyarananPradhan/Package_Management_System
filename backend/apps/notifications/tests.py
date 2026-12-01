@@ -1,13 +1,19 @@
+import os
 import threading
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.db import close_old_connections
-from django.test import TestCase, TransactionTestCase
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
-from apps.notifications.services import claim_due_messages, dispatch_outbox_batch
+from apps.notifications.services import (
+    claim_due_messages,
+    dispatch_outbox_batch,
+    send_outbox_message,
+)
 from apps.shipments.models import OutboxMessage, Shipment
+from apps.shipments.services import derive_delivery_otp
 from apps.tracking.models import Hub
 
 
@@ -90,6 +96,14 @@ class OutboxDispatchTests(NotificationSetupMixin, TestCase):
             TrackingEvent.objects.filter(shipment=self.shipment).count(),
             1,
         )
+        message = OutboxMessage.objects.get(shipment=self.shipment)
+        with patch.dict(os.environ, {"OTP_SECRET": "test-otp-secret"}):
+            otp = derive_delivery_otp(self.shipment)
+            self.assertNotIn("delivery_otp", message.payload)
+            with self.assertLogs("apps.notifications.services", level="INFO") as logs:
+                with override_settings(NOTIFICATION_CHANNEL="console"):
+                    send_outbox_message(message)
+        self.assertNotIn(otp, "\n".join(logs.output))
     def test_retry_backoff_then_failed_at_attempt_five(self):
         row = OutboxMessage.objects.create(
             event_type="shipment.delivered",

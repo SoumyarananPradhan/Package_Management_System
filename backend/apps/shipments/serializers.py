@@ -1,3 +1,6 @@
+from datetime import timedelta
+
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
@@ -156,4 +159,28 @@ class ShipmentSerializer(serializers.ModelSerializer):
             "active_assignments",
             "timeline",
         )
+        read_only_fields = fields
+class ShipmentDetailSerializer(ShipmentSerializer):
+    delivery_otp = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_delivery_otp(self, obj):
+        request = self.context.get("request")
+        if (
+            request is None
+            or request.user.role != "CUSTOMER"
+            or request.user.id != obj.customer_id
+            or obj.status != Shipment.Status.OUT_FOR_DELIVERY
+            or obj.out_for_delivery_at is None
+            or obj.otp_failed_tries >= 5
+            or timezone.now() >= obj.out_for_delivery_at + timedelta(hours=12)
+        ):
+            return None
+
+        from .services import derive_delivery_otp
+
+        return derive_delivery_otp(obj)
+
+    class Meta(ShipmentSerializer.Meta):
+        fields = (*ShipmentSerializer.Meta.fields, "delivery_otp")
         read_only_fields = fields

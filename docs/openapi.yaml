@@ -399,7 +399,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Shipment'
+                $ref: '#/components/schemas/ShipmentDetail'
           description: ''
   /api/v1/shipments/{shipment_id}/assignments:
     post:
@@ -907,6 +907,126 @@ components:
       - customer
       - declared_value_paise
       - delivery_attempts
+      - destination_hub
+      - id
+      - origin_hub
+      - otp_failed_tries
+      - out_for_delivery_at
+      - price_paise
+      - recipient_address
+      - recipient_name
+      - recipient_phone
+      - recipient_pincode
+      - sender_address
+      - sender_name
+      - sender_phone
+      - sender_pincode
+      - status
+      - timeline
+      - tracking_number
+      - updated_at
+      - weight_grams
+    ShipmentDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        tracking_number:
+          type: string
+          readOnly: true
+        customer:
+          type: integer
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusEnum'
+          readOnly: true
+        sender_name:
+          type: string
+          readOnly: true
+        sender_phone:
+          type: string
+          readOnly: true
+        sender_address:
+          type: string
+          readOnly: true
+        sender_pincode:
+          type: string
+          readOnly: true
+        recipient_name:
+          type: string
+          readOnly: true
+        recipient_phone:
+          type: string
+          readOnly: true
+        recipient_address:
+          type: string
+          readOnly: true
+        recipient_pincode:
+          type: string
+          readOnly: true
+        origin_hub:
+          type: integer
+          readOnly: true
+        destination_hub:
+          type: integer
+          readOnly: true
+        weight_grams:
+          type: integer
+          readOnly: true
+        declared_value_paise:
+          type: integer
+          readOnly: true
+        price_paise:
+          type: integer
+          readOnly: true
+        delivery_attempts:
+          type: integer
+          readOnly: true
+        otp_failed_tries:
+          type: integer
+          readOnly: true
+        out_for_delivery_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        allowed_transitions:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        active_assignments:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActiveAssignment'
+          readOnly: true
+        timeline:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShipmentTimelineItem'
+          readOnly: true
+        delivery_otp:
+          type: string
+          nullable: true
+          readOnly: true
+      required:
+      - active_assignments
+      - allowed_transitions
+      - created_at
+      - customer
+      - declared_value_paise
+      - delivery_attempts
+      - delivery_otp
       - destination_hub
       - id
       - origin_hub

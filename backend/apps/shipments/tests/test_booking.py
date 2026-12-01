@@ -1,9 +1,13 @@
+import os
 import threading
+from datetime import timedelta
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.db import close_old_connections, connection
 from django.test import TestCase, TransactionTestCase
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.shipments.idempotency import (
@@ -13,7 +17,7 @@ from apps.shipments.idempotency import (
 )
 from apps.shipments.models import Shipment
 from apps.shipments.pricing import calculate_price_paise
-from apps.shipments.services import create_shipment
+from apps.shipments.services import create_shipment, derive_delivery_otp
 from apps.tracking.models import Hub
 
 
@@ -251,6 +255,60 @@ class ShipmentApiTests(BookingModelSetupMixin, TestCase):
         self.client.force_authenticate(self.customer_b)
         response = self.client.get(f"/api/v1/shipments/{shipment.id}")
         self.assertEqual(response.status_code, 404)
+
+    def test_delivery_otp_is_only_returned_by_eligible_customer_detail(self):
+        shipment = create_shipment(
+            customer=self.customer_a,
+            sender=self.party("500001"),
+            recipient=self.party("560001"),
+            weight_grams=500,
+            declared_value_paise=10000,
+            origin_hub=self.origin,
+            destination_hub=self.destination,
+        )
+        with patch.dict(
+            os.environ,
+            {"OTP_SECRET": "test-otp-secret"},
+        ):
+            shipment.status = Shipment.Status.OUT_FOR_DELIVERY
+            shipment.delivery_attempts = 1
+            shipment.out_for_delivery_at = timezone.now()
+            shipment.save(
+                update_fields=[
+                    "status",
+                    "delivery_attempts",
+                    "out_for_delivery_at",
+                ]
+            )
+
+            detail = self.client.get(f"/api/v1/shipments/{shipment.id}")
+            self.assertEqual(
+                detail.data["delivery_otp"],
+                derive_delivery_otp(shipment),
+            )
+            self.assertEqual(detail["Cache-Control"], "no-store")
+
+            self.client.force_authenticate(self.customer_b)
+            non_owner_detail = self.client.get(f"/api/v1/shipments/{shipment.id}")
+            self.assertEqual(non_owner_detail.status_code, 404)
+            self.client.force_authenticate(self.customer_a)
+
+            listing = self.client.get("/api/v1/shipments")
+            self.assertNotIn(
+                "delivery_otp",
+                listing.data["results"][0],
+            )
+
+            shipment.otp_failed_tries = 5
+            shipment.save(update_fields=["otp_failed_tries"])
+            locked = self.client.get(f"/api/v1/shipments/{shipment.id}")
+            self.assertIsNone(locked.data["delivery_otp"])
+
+            shipment.otp_failed_tries = 0
+            shipment.out_for_delivery_at = timezone.now() - timedelta(hours=13)
+            shipment.save(update_fields=["otp_failed_tries", "out_for_delivery_at"])
+            expired = self.client.get(f"/api/v1/shipments/{shipment.id}")
+            self.assertIsNone(expired.data["delivery_otp"])
 
     def test_quote_and_booking_endpoints(self):
         quote = self.client.post(

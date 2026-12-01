@@ -2,13 +2,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, type Shipment } from "../api/client";
+import { api, ApiError, type ShipmentDetail } from "../api/client";
 import ShipmentDetailPage from "../pages/ShipmentDetailPage";
 
 const auth = vi.hoisted(() => ({ user: { id: 9, role: "AGENT" } }));
 vi.mock("../auth/useAuth", () => ({ useAuth: () => auth }));
 
-const makeShipment = (overrides: Partial<Shipment> = {}): Shipment => ({ id: 3, tracking_number: "CT123", customer: 4, status: "PICKUP_ASSIGNED", sender_name: "A", sender_phone: "", sender_address: "", sender_pincode: "", recipient_name: "B", recipient_phone: "", recipient_address: "", recipient_pincode: "", origin_hub: 1, destination_hub: 2, weight_grams: 100, declared_value_paise: 0, price_paise: 5000, delivery_attempts: 0, otp_failed_tries: 0, out_for_delivery_at: null, created_at: "", updated_at: "", allowed_transitions: ["PICKED_UP"], active_assignments: [], timeline: [], ...overrides });
+const makeShipment = (overrides: Partial<ShipmentDetail> = {}): ShipmentDetail => ({ id: 3, tracking_number: "CT123", customer: 4, status: "PICKUP_ASSIGNED", sender_name: "A", sender_phone: "", sender_address: "", sender_pincode: "", recipient_name: "B", recipient_phone: "", recipient_address: "", recipient_pincode: "", origin_hub: 1, destination_hub: 2, weight_grams: 100, declared_value_paise: 0, price_paise: 5000, delivery_attempts: 0, otp_failed_tries: 0, out_for_delivery_at: null, created_at: "", updated_at: "", allowed_transitions: ["PICKED_UP"], active_assignments: [], timeline: [], delivery_otp: null, ...overrides });
 function renderDetail() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/app/shipments/3"]}><Routes><Route path="/app/shipments/:id" element={<ShipmentDetailPage />} /><Route path="/app/tasks" element={<p>Task list</p>} /></Routes></MemoryRouter></QueryClientProvider>);
@@ -45,8 +45,8 @@ describe("ShipmentDetailPage", () => {
     renderDetail();
     const select = await screen.findByLabelText("Hub scan");
     await waitFor(() => expect(select).toHaveValue("1"));
-    expect(screen.getByRole("option", { name: "Hyderabad Central · Hyderabad" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "Bengaluru North · Bengaluru" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Hyderabad Central Â· Hyderabad" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Bengaluru North Â· Bengaluru" })).toBeInTheDocument();
   });
   it("refetches on 409 and explains that the shipment changed", async () => {
     const read = vi.spyOn(api, "shipment").mockResolvedValue(makeShipment());
@@ -83,5 +83,11 @@ describe("ShipmentDetailPage", () => {
     renderDetail();
     fireEvent.click(await screen.findByRole("button", { name: "Mark picked up" }));
     expect(await screen.findByText("Task list")).toBeInTheDocument();
+  });
+  it("shows an OTP only when the customer detail response includes it", async () => {
+    auth.user = { id: 4, role: "CUSTOMER" };
+    vi.spyOn(api, "shipment").mockResolvedValue(makeShipment({ status: "OUT_FOR_DELIVERY", allowed_transitions: [], delivery_otp: "123456" }));
+    renderDetail();
+    expect(await screen.findByLabelText("Delivery OTP")).toHaveTextContent("123456");
   });
 });

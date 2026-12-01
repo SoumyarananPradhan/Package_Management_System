@@ -2,6 +2,7 @@ import type { components } from "./schema";
 
 export type User = components["schemas"]["User"];
 export type Shipment = components["schemas"]["Shipment"];
+export type ShipmentDetail = components["schemas"]["ShipmentDetail"];
 export type CreateShipment = components["schemas"]["CreateShipment"];
 export type QuoteResponse = components["schemas"]["QuoteResponse"];
 export type PublicTracking = components["schemas"]["PublicTracking"];
@@ -162,7 +163,7 @@ export const api = {
       "/api/v1/shipments",
     ),
   shipment: (id: number) =>
-    apiRequest<Shipment>(`/api/v1/shipments/${id}`),
+    apiRequest<ShipmentDetail>(`/api/v1/shipments/${id}`),
   transition: (
     id: number,
     body: components["schemas"]["Transition"],

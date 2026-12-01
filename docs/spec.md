@@ -52,8 +52,12 @@ If it does not match the current active assignment, return 409.
 
 OTP: 6 digits derived with HMAC-SHA256(OTP_SECRET,
 "shipment_id:delivery_attempts"). Never stored or logged. Valid 12 hours.
-After 5 wrong tries in one attempt it can only be marked failed.
-Only the owning customer sees it, only while OUT_FOR_DELIVERY.
+Validity is measured from out_for_delivery_at. After 5 wrong tries in one
+attempt it can only be marked failed. Return delivery_otp only in shipment
+detail to the owning customer while OUT_FOR_DELIVERY, before expiry and while
+otp_failed_tries is below 5. Do not include it in list, transition,
+idempotency, outbox, or log data. Shipment detail responses containing this
+field must use Cache-Control: no-store.
 
 API under /api/v1:
 auth/csrf, auth/register, auth/login, auth/logout, auth/me
