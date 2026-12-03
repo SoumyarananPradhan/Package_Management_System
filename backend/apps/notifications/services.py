@@ -16,12 +16,13 @@ def _safe_error(error: Exception) -> str:
     return type(error).__name__[:500]
 
 
-def claim_due_messages(*, limit=50):
+def claim_due_messages(*, organization_id, limit=50):
     now = timezone.now()
     with transaction.atomic():
         rows = list(
             OutboxMessage.objects.select_for_update(skip_locked=True)
             .filter(
+                organization_id=organization_id,
                 status=OutboxMessage.Status.PENDING,
                 available_at__lte=now,
             )
@@ -65,15 +66,21 @@ def send_outbox_message(row):
     return otp
 
 
-def dispatch_outbox_batch(*, limit=50):
-    claimed = claim_due_messages(limit=limit)
+def dispatch_outbox_batch(*, organization_id, limit=50):
+    claimed = claim_due_messages(
+        organization_id=organization_id,
+        limit=limit,
+    )
     sent_count = 0
     failed_count = 0
     for message_id in claimed:
         row = OutboxMessage.objects.select_related(
             "shipment",
             "shipment__customer",
-        ).filter(pk=message_id).first()
+        ).filter(
+            pk=message_id,
+            organization_id=organization_id,
+        ).first()
         if row is None:
             continue
         row.attempts += 1

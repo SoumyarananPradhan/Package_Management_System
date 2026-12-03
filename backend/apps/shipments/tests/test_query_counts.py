@@ -4,6 +4,7 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
+from apps.accounts.models import Organization
 from apps.shipments.models import Assignment, Shipment
 from apps.tracking.models import Hub
 
@@ -11,24 +12,32 @@ from apps.tracking.models import Hub
 class ShipmentListQueryCountTests(TestCase):
     def setUp(self):
         user_model = get_user_model()
+        self.organization = Organization.objects.create(
+            name="Query Org",
+            slug="query-counts-test",
+        )
         self.customer = user_model.objects.create_user(
             email="query-customer@example.com",
             password="Strong-Password-123",
+            organization=self.organization,
             full_name="Customer",
         )
         self.ops = user_model.objects.create_user(
             email="query-ops@example.com",
             password="Strong-Password-123",
+            organization=self.organization,
             full_name="OPS",
             role=user_model.Role.OPS,
         )
         self.agent = user_model.objects.create_user(
             email="query-agent@example.com",
             password="Strong-Password-123",
+            organization=self.organization,
             full_name="Agent",
             role=user_model.Role.AGENT,
         )
         self.hub = Hub.objects.create(
+            organization=self.organization,
             code="HYD",
             name="Hyderabad",
             city="Hyderabad",
@@ -40,6 +49,7 @@ class ShipmentListQueryCountTests(TestCase):
 
     def create_task(self, index):
         shipment = Shipment.objects.create(
+            organization=self.organization,
             tracking_number=f"CTQUERY{index:07d}",
             customer=self.customer,
             status=Shipment.Status.PICKUP_ASSIGNED,
@@ -58,6 +68,7 @@ class ShipmentListQueryCountTests(TestCase):
             price_paise=5000,
         )
         Assignment.objects.create(
+            organization=self.organization,
             shipment=shipment,
             agent=self.agent,
             kind=Assignment.Kind.PICKUP,

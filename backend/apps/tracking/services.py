@@ -20,6 +20,7 @@ def create_location_ping(*, agent, lat, lng):
     eligible_shipments = list(
         Shipment.objects.select_for_update()
         .filter(
+            organization_id=agent.organization_id,
             status=Shipment.Status.OUT_FOR_DELIVERY,
             assignments__agent=agent,
             assignments__kind=Assignment.Kind.DELIVERY,
@@ -31,7 +32,12 @@ def create_location_ping(*, agent, lat, lng):
     if not eligible_shipments:
         raise LocationConflict()
 
-    ping = LocationPing.objects.create(agent=agent, lat=lat, lng=lng)
+    ping = LocationPing.objects.create(
+        organization_id=agent.organization_id,
+        agent=agent,
+        lat=lat,
+        lng=lng,
+    )
     profile = agent.agent_profile
     profile.last_lat = ping.lat
     profile.last_lng = ping.lng

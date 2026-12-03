@@ -8,7 +8,7 @@ from .core_serializers import (
     ActiveAssignmentSerializer,
     ShipmentTimelineItemSerializer,
 )
-from .models import Shipment
+from .models import Assignment, Shipment
 from .selectors import hub_for_pincode
 
 
@@ -26,8 +26,12 @@ class QuoteSerializer(serializers.Serializer):
     declared_value_paise = serializers.IntegerField(min_value=0)
 
     def validate(self, attrs):
-        origin = hub_for_pincode(attrs["sender_pincode"])
-        destination = hub_for_pincode(attrs["recipient_pincode"])
+        organization_id = self.context["request"].user.organization_id
+        origin = hub_for_pincode(attrs["sender_pincode"], organization_id)
+        destination = hub_for_pincode(
+            attrs["recipient_pincode"],
+            organization_id,
+        )
         if origin is None:
             raise serializers.ValidationError(
                 {"sender_pincode": "Unknown pincode prefix."}
@@ -48,8 +52,15 @@ class CreateShipmentSerializer(serializers.Serializer):
     declared_value_paise = serializers.IntegerField(min_value=0)
 
     def validate(self, attrs):
-        origin = hub_for_pincode(attrs["sender"]["pincode"])
-        destination = hub_for_pincode(attrs["recipient"]["pincode"])
+        organization_id = self.context["request"].user.organization_id
+        origin = hub_for_pincode(
+            attrs["sender"]["pincode"],
+            organization_id,
+        )
+        destination = hub_for_pincode(
+            attrs["recipient"]["pincode"],
+            organization_id,
+        )
         if origin is None:
             raise serializers.ValidationError(
                 {"sender": {"pincode": ["Unknown pincode prefix."]}}
@@ -105,7 +116,7 @@ class ShipmentSerializer(serializers.ModelSerializer):
     @extend_schema_field(ActiveAssignmentSerializer(many=True))
     def get_active_assignments(self, obj):
         request = self.context.get("request")
-        if request is None or request.user.role != "OPS":
+        if request is None or request.user.role not in ("OPS", "OWNER"):
             return []
         return [
             {
@@ -159,6 +170,20 @@ class ShipmentSerializer(serializers.ModelSerializer):
             "timeline",
         )
         read_only_fields = fields
+
+
+class AgentTaskSerializer(ShipmentSerializer):
+    task_kind = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.ChoiceField(choices=Assignment.Kind.choices))
+    def get_task_kind(self, obj):
+        return self.context["task_kind_by_shipment"][obj.pk]
+
+    class Meta(ShipmentSerializer.Meta):
+        fields = (*ShipmentSerializer.Meta.fields, "task_kind")
+        read_only_fields = fields
+
+
 class ShipmentDetailSerializer(ShipmentSerializer):
     delivery_otp = serializers.SerializerMethodField()
 

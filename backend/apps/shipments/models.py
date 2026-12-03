@@ -30,6 +30,11 @@ class Shipment(models.Model):
         RETURNED = "RETURNED", "Returned"
 
     tracking_number = models.CharField(max_length=14, unique=True)
+    organization = models.ForeignKey(
+        "accounts.Organization",
+        on_delete=models.PROTECT,
+        related_name="shipments",
+    )
     customer = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -70,23 +75,24 @@ class Shipment(models.Model):
     class Meta:
         ordering = ("-created_at",)
         indexes = [
-            # Customer history: filter by customer, then newest first.
             models.Index(
-                fields=["customer", "-created_at"],
-                name="shipment_customer_created_idx",
+                fields=["organization", "customer", "-created_at"],
+                name="ship_org_customer_created_idx",
             ),
-            # Operations: filter status, then newest first.
             models.Index(
-                fields=["status", "-created_at"],
-                name="shipment_status_created_idx",
+                fields=["organization", "status", "-created_at"],
+                name="ship_org_status_created_idx",
             ),
-            # Hub status queue: filter hub and status together.
             models.Index(
-                fields=["destination_hub", "status"],
-                name="shipment_dest_hub_status_idx",
+                fields=["organization", "destination_hub", "status"],
+                name="shipment_org_dest_status_idx",
             ),
         ]
         constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "id"],
+                name="shipment_org_id_unique",
+            ),
             models.CheckConstraint(
                 condition=Q(weight_grams__gte=1) & Q(weight_grams__lte=30000),
                 name="shipment_weight_1_to_30000",
@@ -107,6 +113,11 @@ class Shipment(models.Model):
 
 
 class IdempotencyKey(models.Model):
+    organization = models.ForeignKey(
+        "accounts.Organization",
+        on_delete=models.PROTECT,
+        related_name="idempotency_keys",
+    )
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -121,7 +132,7 @@ class IdempotencyKey(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["user", "key"],
+                fields=["organization", "user", "key"],
                 name="idempotency_user_key_unique",
             )
         ]
@@ -137,6 +148,11 @@ class Assignment(models.Model):
         COMPLETED = "COMPLETED", "Completed"
         CANCELLED = "CANCELLED", "Cancelled"
 
+    organization = models.ForeignKey(
+        "accounts.Organization",
+        on_delete=models.PROTECT,
+        related_name="assignments",
+    )
     shipment = models.ForeignKey(
         Shipment,
         on_delete=models.CASCADE,
@@ -163,12 +179,18 @@ class Assignment(models.Model):
 
     class Meta:
         indexes = [
-            models.Index(fields=["agent", "status"]),
-            models.Index(fields=["shipment", "kind", "status"]),
+            models.Index(
+                fields=["organization", "agent", "status"],
+                name="asgn_org_agent_st_idx",
+            ),
+            models.Index(
+                fields=["organization", "shipment", "kind", "status"],
+                name="asgn_org_ship_kind_st_idx",
+            ),
         ]
         constraints = [
             models.UniqueConstraint(
-                fields=["shipment", "kind"],
+                fields=["organization", "shipment", "kind"],
                 condition=Q(status="ACTIVE"),
                 name="assignment_one_active_per_shipment_kind",
             )
@@ -181,6 +203,11 @@ class OutboxMessage(models.Model):
         SENT = "SENT", "Sent"
         FAILED = "FAILED", "Failed"
 
+    organization = models.ForeignKey(
+        "accounts.Organization",
+        on_delete=models.PROTECT,
+        related_name="outbox_messages",
+    )
     event_type = models.CharField(max_length=100)
     shipment = models.ForeignKey(
         Shipment,
@@ -201,7 +228,7 @@ class OutboxMessage(models.Model):
     class Meta:
         indexes = [
             models.Index(
-                fields=["status", "available_at"],
-                name="outbox_status_available_idx",
+                fields=["organization", "status", "available_at"],
+                name="outbox_org_st_avail_idx",
             ),
         ]

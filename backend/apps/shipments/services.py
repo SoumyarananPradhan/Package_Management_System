@@ -10,6 +10,7 @@ from django.http import Http404
 from django.utils import timezone
 from rest_framework.exceptions import APIException, PermissionDenied
 
+from apps.accounts.audit import record_audit_event
 from apps.accounts.models import User
 from apps.tracking.models import AgentProfile, Hub, TrackingEvent
 
@@ -38,7 +39,7 @@ class TransitionResultException(APIException):
 
 
 def _shipment_is_visible(shipment, user):
-    if user.role == User.Role.OPS:
+    if user.role in (User.Role.OPS, User.Role.OWNER):
         return True
     if user.role == User.Role.CUSTOMER:
         return shipment.customer_id == user.id
@@ -47,12 +48,13 @@ def _shipment_is_visible(shipment, user):
             shipment=shipment,
             agent=user,
             status=Assignment.Status.ACTIVE,
+            organization_id=user.organization_id,
         ).exists()
     return False
 
 
 def _transition_is_visible(shipment, user):
-    if user.role == User.Role.OPS:
+    if user.role in (User.Role.OPS, User.Role.OWNER):
         return True
     if user.role == User.Role.CUSTOMER:
         return shipment.customer_id == user.id
@@ -60,6 +62,7 @@ def _transition_is_visible(shipment, user):
         return Assignment.objects.filter(
             shipment=shipment,
             agent=user,
+            organization_id=user.organization_id,
         ).exists()
     return False
 
@@ -69,6 +72,7 @@ def _active_assignment(shipment, kind):
         shipment=shipment,
         kind=kind,
         status=Assignment.Status.ACTIVE,
+        organization_id=shipment.organization_id,
     ).first()
 
 
@@ -77,6 +81,7 @@ def _cancel_active_assignments(shipment):
     Assignment.objects.filter(
         shipment=shipment,
         status=Assignment.Status.ACTIVE,
+        organization_id=shipment.organization_id,
     ).update(status=Assignment.Status.CANCELLED, closed_at=now)
 
 
@@ -86,6 +91,7 @@ def _complete_assignment(shipment, kind):
         shipment=shipment,
         kind=kind,
         status=Assignment.Status.ACTIVE,
+        organization_id=shipment.organization_id,
     ).update(status=Assignment.Status.COMPLETED, closed_at=now)
 
 
@@ -145,6 +151,7 @@ def _apply_transition_locked(
     )
     public_note, internal_note = _tracking_note(from_status, to_status, data)
     event = TrackingEvent.objects.create(
+        organization_id=shipment.organization_id,
         shipment=shipment,
         from_status=from_status,
         to_status=to_status,
@@ -173,6 +180,7 @@ def _queue_outbox_for_event(*, event, shipment, from_status, to_status):
     if to_status == Shipment.Status.OUT_FOR_DELIVERY:
         payload["delivery_otp_required"] = True
     OutboxMessage.objects.create(
+        organization_id=shipment.organization_id,
         event_type=f"shipment.{to_status.lower()}",
         shipment=shipment,
         payload=payload,
@@ -190,7 +198,10 @@ def _queue_outbox_for_event(*, event, shipment, from_status, to_status):
             try:
                 from apps.notifications.services import dispatch_outbox_batch
 
-                dispatch_outbox_batch(limit=50)
+                dispatch_outbox_batch(
+                    organization_id=shipment.organization_id,
+                    limit=50,
+                )
             except Exception:
                 logger = __import__("logging").getLogger(__name__)
                 logger.exception(
@@ -203,6 +214,9 @@ def _queue_outbox_for_event(*, event, shipment, from_status, to_status):
 def allowed_transitions_for(shipment, user):
     assignments = list(shipment.assignments.all())
     allowed = []
+    effective_role = (
+        User.Role.OPS if user.role == User.Role.OWNER else user.role
+    )
     if user.role == User.Role.AGENT and not any(
         assignment.agent_id == user.id
         and assignment.status == Assignment.Status.ACTIVE
@@ -214,7 +228,7 @@ def allowed_transitions_for(shipment, user):
     for (from_status, to_status), rule in TRANSITIONS.items():
         if from_status != shipment.status or rule.get("internal"):
             continue
-        if user.role not in rule["roles"]:
+        if effective_role not in rule["roles"]:
             continue
         kind = rule.get("assignment_kind")
         if kind:
@@ -250,11 +264,11 @@ def derive_delivery_otp(shipment):
     return f"{digits:06d}"
 
 
-
 def prune_expired_idempotency_keys():
     cutoff = timezone.now() - timedelta(hours=24)
     deleted, _ = IdempotencyKey.objects.filter(created_at__lt=cutoff).delete()
     return deleted
+
 
 def transition_shipment(
     *,
@@ -262,13 +276,17 @@ def transition_shipment(
     actor,
     to_status,
     data,
+    request_id: str | None = None,
 ):
     with transaction.atomic():
         shipment = Shipment.objects.select_for_update().select_related(
             "origin_hub",
             "destination_hub",
             "customer",
-        ).filter(pk=shipment_id).first()
+        ).filter(
+            pk=shipment_id,
+            organization_id=actor.organization_id,
+        ).first()
         if shipment is None or not _transition_is_visible(shipment, actor):
             raise Http404
 
@@ -277,7 +295,10 @@ def transition_shipment(
             raise IllegalTransition()
         if rule.get("internal"):
             raise IllegalTransition()
-        if actor.role not in rule["roles"]:
+        effective_role = (
+            User.Role.OPS if actor.role == User.Role.OWNER else actor.role
+        )
+        if effective_role not in rule["roles"]:
             raise PermissionDenied("This role cannot perform this transition.")
 
         missing = [
@@ -299,7 +320,10 @@ def transition_shipment(
         hub = None
         if to_status == Shipment.Status.IN_TRANSIT:
             hub_id = data["hub_id"]
-            hub = Hub.objects.select_for_update().filter(pk=hub_id).first()
+            hub = Hub.objects.select_for_update().filter(
+                pk=hub_id,
+                organization_id=actor.organization_id,
+            ).first()
             if hub is None:
                 raise Http404
 
@@ -344,7 +368,117 @@ def transition_shipment(
             data=data,
             hub=hub,
         )
+        if to_status == Shipment.Status.CANCELLED:
+            action = "shipment.cancelled"
+        elif actor.role in (User.Role.OPS, User.Role.OWNER):
+            action = "ops.shipment_transition"
+        else:
+            action = None
+        if action is not None:
+            record_audit_event(
+                organization=actor.organization,
+                actor=actor,
+                action=action,
+                target_type="shipment",
+                target_id=shipment.id,
+                request_id=request_id or "internal",
+            )
         return {"ok": True, "status": shipment.status}
+
+
+def _assign_shipment_locked(
+    *,
+    shipment,
+    profile,
+    kind,
+    assigned_by,
+    replaces_assignment_id,
+):
+    if (
+        profile is None
+        or profile.user.role != User.Role.AGENT
+        or profile.organization_id != shipment.organization_id
+        or assigned_by.organization_id != shipment.organization_id
+    ):
+        raise Http404
+
+    try:
+        assignment_kind = Assignment.Kind(kind)
+    except ValueError as exc:
+        raise IllegalTransition("Invalid assignment kind.") from exc
+
+    if assignment_kind == Assignment.Kind.PICKUP:
+        if shipment.status not in (
+            Shipment.Status.CREATED,
+            Shipment.Status.PICKUP_ASSIGNED,
+        ):
+            raise IllegalTransition()
+        if profile.hub_id != shipment.origin_hub_id:
+            raise IllegalTransition("Agent must belong to the origin hub.")
+    else:
+        if shipment.status not in (
+            Shipment.Status.IN_TRANSIT,
+            Shipment.Status.DELIVERY_FAILED,
+        ):
+            raise IllegalTransition()
+        if profile.hub_id != shipment.destination_hub_id:
+            raise IllegalTransition("Agent must belong to the destination hub.")
+
+    active = (
+        Assignment.objects.select_for_update()
+        .filter(
+            shipment=shipment,
+            kind=assignment_kind,
+            status=Assignment.Status.ACTIVE,
+            organization_id=shipment.organization_id,
+        )
+        .first()
+    )
+    active_id = active.id if active is not None else None
+    if replaces_assignment_id != active_id:
+        raise StaleAssignment()
+
+    if active is not None:
+        active.status = Assignment.Status.CANCELLED
+        active.closed_at = timezone.now()
+        active.save(update_fields=["status", "closed_at"])
+
+    assignment = Assignment.objects.create(
+        organization_id=shipment.organization_id,
+        shipment=shipment,
+        agent=profile.user,
+        kind=assignment_kind,
+        status=Assignment.Status.ACTIVE,
+        assigned_by=assigned_by,
+    )
+
+    if (
+        assignment_kind == Assignment.Kind.PICKUP
+        and shipment.status == Shipment.Status.CREATED
+    ):
+        _apply_transition_locked(
+            shipment=shipment,
+            to_status=Shipment.Status.PICKUP_ASSIGNED,
+            actor=assigned_by,
+            data={"internal_note": "Pickup assignment created"},
+            hub=shipment.origin_hub,
+            internal=True,
+        )
+
+    return assignment
+
+
+def _lock_agent_profile(agent_id, organization_id):
+    return (
+        AgentProfile.objects.select_for_update()
+        .select_related("hub", "user")
+        .filter(
+            user_id=agent_id,
+            organization_id=organization_id,
+            user__role=User.Role.AGENT,
+        )
+        .first()
+    )
 
 
 def assign_shipment(
@@ -354,91 +488,136 @@ def assign_shipment(
     kind,
     assigned_by,
     replaces_assignment_id,
+    request_id: str | None = None,
 ):
-    if assigned_by.role != User.Role.OPS:
+    if assigned_by.role not in (User.Role.OPS, User.Role.OWNER):
         raise PermissionDenied("Only operations users may assign shipments.")
 
     with transaction.atomic():
         shipment = (
             Shipment.objects.select_for_update()
-            .select_related("origin_hub", "destination_hub")
-            .filter(pk=shipment_id)
+            .filter(
+                pk=shipment_id,
+                organization_id=assigned_by.organization_id,
+            )
             .first()
         )
         if shipment is None:
             raise Http404
-
-        try:
-            assignment_kind = Assignment.Kind(kind)
-        except ValueError as exc:
-            raise IllegalTransition("Invalid assignment kind.") from exc
-
-        profile = (
-            AgentProfile.objects.select_for_update()
-            .select_related("hub", "user")
-            .filter(user_id=agent_id, user__role=User.Role.AGENT)
-            .first()
+        profile = _lock_agent_profile(agent_id, assigned_by.organization_id)
+        previous = _active_assignment(
+            shipment,
+            kind,
         )
-        if profile is None:
-            raise Http404
-
-        if assignment_kind == Assignment.Kind.PICKUP:
-            if shipment.status not in (
-                Shipment.Status.CREATED,
-                Shipment.Status.PICKUP_ASSIGNED,
-            ):
-                raise IllegalTransition()
-            if profile.hub_id != shipment.origin_hub_id:
-                raise IllegalTransition("Agent must belong to the origin hub.")
-        else:
-            if shipment.status not in (
-                Shipment.Status.IN_TRANSIT,
-                Shipment.Status.DELIVERY_FAILED,
-            ):
-                raise IllegalTransition()
-            if profile.hub_id != shipment.destination_hub_id:
-                raise IllegalTransition("Agent must belong to the destination hub.")
-
-        active = (
-            Assignment.objects.select_for_update()
-            .filter(
-                shipment=shipment,
-                kind=assignment_kind,
-                status=Assignment.Status.ACTIVE,
-            )
-            .first()
-        )
-        active_id = active.id if active is not None else None
-        if replaces_assignment_id != active_id:
-            raise StaleAssignment()
-
-        if active is not None:
-            active.status = Assignment.Status.CANCELLED
-            active.closed_at = timezone.now()
-            active.save(update_fields=["status", "closed_at"])
-
-        assignment = Assignment.objects.create(
+        assignment = _assign_shipment_locked(
             shipment=shipment,
-            agent=profile.user,
-            kind=assignment_kind,
-            status=Assignment.Status.ACTIVE,
+            profile=profile,
+            kind=kind,
             assigned_by=assigned_by,
+            replaces_assignment_id=replaces_assignment_id,
         )
-
-        if (
-            assignment_kind == Assignment.Kind.PICKUP
-            and shipment.status == Shipment.Status.CREATED
-        ):
-            _apply_transition_locked(
-                shipment=shipment,
-                to_status=Shipment.Status.PICKUP_ASSIGNED,
-                actor=assigned_by,
-                data={"internal_note": "Pickup assignment created"},
-                hub=shipment.origin_hub,
-                internal=True,
-            )
-
+        record_audit_event(
+            organization=assigned_by.organization,
+            actor=assigned_by,
+            action=(
+                "shipment.assignment_replaced"
+                if previous is not None
+                else "shipment.assigned"
+            ),
+            target_type="shipment",
+            target_id=shipment.id,
+            request_id=request_id or "internal",
+        )
         return assignment
+
+
+def bulk_assign_shipments(
+    *,
+    items,
+    agent_id,
+    kind,
+    assigned_by,
+    request_id: str | None = None,
+):
+    if assigned_by.role not in (User.Role.OPS, User.Role.OWNER):
+        raise PermissionDenied("Only operations users may assign shipments.")
+
+    with transaction.atomic():
+        shipment_ids = [item["shipment_id"] for item in items]
+        shipments = list(
+            Shipment.objects.select_for_update()
+            .filter(
+                pk__in=shipment_ids,
+                organization_id=assigned_by.organization_id,
+            )
+            .order_by("pk")
+        )
+        shipments_by_id = {shipment.pk: shipment for shipment in shipments}
+        profile = _lock_agent_profile(agent_id, assigned_by.organization_id)
+        results = []
+
+        for item in items:
+            shipment_id = item["shipment_id"]
+            try:
+                with transaction.atomic():
+                    shipment = shipments_by_id.get(shipment_id)
+                    if shipment is None:
+                        raise Http404
+                    assignment = _assign_shipment_locked(
+                        shipment=shipment,
+                        profile=profile,
+                        kind=kind,
+                        assigned_by=assigned_by,
+                        replaces_assignment_id=item[
+                            "replaces_assignment_id"
+                        ],
+                    )
+                    record_audit_event(
+                        organization=assigned_by.organization,
+                        actor=assigned_by,
+                        action="shipment.assigned",
+                        target_type="shipment",
+                        target_id=shipment.id,
+                        request_id=request_id or "internal",
+                    )
+            except Http404:
+                results.append(
+                    {
+                        "shipment_id": shipment_id,
+                        "ok": False,
+                        "error": {
+                            "code": "not_found",
+                            "message": "Shipment or agent profile not found.",
+                        },
+                    }
+                )
+            except APIException as exc:
+                results.append(
+                    {
+                        "shipment_id": shipment_id,
+                        "ok": False,
+                        "error": {
+                            "code": exc.default_code,
+                            "message": str(exc.detail),
+                        },
+                    }
+                )
+            else:
+                results.append(
+                    {
+                        "shipment_id": shipment_id,
+                        "ok": True,
+                        "assignment": {
+                            "id": assignment.id,
+                            "shipment": assignment.shipment_id,
+                            "agent": assignment.agent_id,
+                            "kind": assignment.kind,
+                            "status": assignment.status,
+                        },
+                    }
+                )
+
+        return {"results": results}
 
 
 def create_shipment(
@@ -451,6 +630,11 @@ def create_shipment(
     origin_hub,
     destination_hub,
 ):
+    if (
+        customer.organization_id != origin_hub.organization_id
+        or customer.organization_id != destination_hub.organization_id
+    ):
+        raise ValueError("Shipment customer and hubs must share an organization.")
     price = calculate_price_paise(
         weight_grams=weight_grams,
         origin_hub_id=origin_hub.id,
@@ -463,6 +647,7 @@ def create_shipment(
             try:
                 with transaction.atomic():
                     shipment = Shipment.objects.create(
+                        organization_id=customer.organization_id,
                         tracking_number=tracking_number,
                         customer=customer,
                         status=Shipment.Status.CREATED,
@@ -484,6 +669,7 @@ def create_shipment(
                 continue
 
             event = TrackingEvent.objects.create(
+                organization_id=customer.organization_id,
                 shipment=shipment,
                 from_status=None,
                 to_status=Shipment.Status.CREATED,

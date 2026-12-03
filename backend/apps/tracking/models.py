@@ -16,18 +16,44 @@ class AppendOnlyTrackingEventManager(models.Manager):
 
 
 class Hub(models.Model):
-    code = models.CharField(max_length=16, unique=True)
+    organization = models.ForeignKey(
+        "accounts.Organization",
+        on_delete=models.PROTECT,
+        related_name="hubs",
+    )
+    code = models.CharField(max_length=16)
     name = models.CharField(max_length=100)
     city = models.CharField(max_length=100)
-    pincode_prefix = models.CharField(max_length=3, unique=True)
+    pincode_prefix = models.CharField(max_length=3)
     lat = models.DecimalField(max_digits=9, decimal_places=6)
     lng = models.DecimalField(max_digits=9, decimal_places=6)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "id"],
+                name="hub_org_id_unique",
+            ),
+            models.UniqueConstraint(
+                fields=["organization", "code"],
+                name="hub_org_code_unique",
+            ),
+            models.UniqueConstraint(
+                fields=["organization", "pincode_prefix"],
+                name="hub_org_prefix_unique",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.code} - {self.city}"
 
 
 class AgentProfile(models.Model):
+    organization = models.ForeignKey(
+        "accounts.Organization",
+        on_delete=models.PROTECT,
+        related_name="agent_profiles",
+    )
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -51,6 +77,11 @@ class AgentProfile(models.Model):
 
 
 class LocationPing(models.Model):
+    organization = models.ForeignKey(
+        "accounts.Organization",
+        on_delete=models.PROTECT,
+        related_name="location_pings",
+    )
     agent = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -63,6 +94,11 @@ class LocationPing(models.Model):
 
 class TrackingEvent(models.Model):
     objects = AppendOnlyTrackingEventManager()
+    organization = models.ForeignKey(
+        "accounts.Organization",
+        on_delete=models.PROTECT,
+        related_name="tracking_events",
+    )
     shipment = models.ForeignKey(
         "shipments.Shipment",
         on_delete=models.PROTECT,
@@ -90,7 +126,16 @@ class TrackingEvent(models.Model):
     class Meta:
         ordering = ("created_at",)
         indexes = [
-            models.Index(fields=["shipment", "created_at"]),
+            models.Index(
+                fields=["organization", "shipment", "created_at"],
+                name="tracking_org_ship_created_idx",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "id"],
+                name="tracking_event_org_id_unique",
+            ),
         ]
 
     def save(self, *args, **kwargs):

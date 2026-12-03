@@ -20,7 +20,7 @@ def get_client_ip(request) -> str:
     addresses.append(remote_addr)
     index = len(addresses) - num_proxies - 1
     if index < 0:
-        index = 0
+        return remote_addr
     return addresses[index]
 
 

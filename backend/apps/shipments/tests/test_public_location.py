@@ -7,6 +7,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from apps.accounts.models import Organization
 from apps.shipments.models import Assignment, Shipment
 from apps.tracking.models import AgentProfile, Hub, LocationPing
 
@@ -14,23 +15,31 @@ from apps.tracking.models import AgentProfile, Hub, LocationPing
 class PublicAndLocationTests(TestCase):
     def setUp(self):
         user_model = get_user_model()
+        self.organization = Organization.objects.create(
+            name="Location Org",
+            slug="location-test",
+        )
         self.owner = user_model.objects.create_user(
             email="live-owner@example.com",
             password="Strong-Password-123",
+            organization=self.organization,
             full_name="Live Owner",
         )
         self.other = user_model.objects.create_user(
             email="live-other@example.com",
             password="Strong-Password-123",
+            organization=self.organization,
             full_name="Live Other",
         )
         self.agent = user_model.objects.create_user(
             email="live-agent@example.com",
             password="Strong-Password-123",
+            organization=self.organization,
             full_name="Live Agent",
             role=user_model.Role.AGENT,
         )
         self.hub = Hub.objects.create(
+            organization=self.organization,
             code="HYD",
             name="Hyderabad",
             city="Hyderabad",
@@ -39,6 +48,7 @@ class PublicAndLocationTests(TestCase):
             lng="78.486700",
         )
         self.shipment = Shipment.objects.create(
+            organization=self.organization,
             tracking_number="CT0123456789AB",
             customer=self.owner,
             status=Shipment.Status.OUT_FOR_DELIVERY,
@@ -58,10 +68,12 @@ class PublicAndLocationTests(TestCase):
             out_for_delivery_at=timezone.now() - timedelta(minutes=1),
         )
         self.profile = AgentProfile.objects.create(
+            organization=self.organization,
             user=self.agent,
             hub=self.hub,
         )
         self.assignment = Assignment.objects.create(
+            organization=self.organization,
             shipment=self.shipment,
             agent=self.agent,
             kind=Assignment.Kind.DELIVERY,
@@ -104,6 +116,7 @@ class PublicAndLocationTests(TestCase):
 
     def test_old_ping_is_returned_as_stale(self):
         ping = LocationPing.objects.create(
+            organization=self.organization,
             agent=self.agent,
             lat="17.385000",
             lng="78.486700",
@@ -123,6 +136,7 @@ class PublicAndLocationTests(TestCase):
 
     def test_ping_newer_than_out_for_delivery_is_returned(self):
         ping = LocationPing.objects.create(
+            organization=self.organization,
             agent=self.agent,
             lat="17.385000",
             lng="78.486700",
@@ -141,6 +155,7 @@ class PublicAndLocationTests(TestCase):
 
     def test_ping_before_out_for_delivery_is_hidden(self):
         ping = LocationPing.objects.create(
+            organization=self.organization,
             agent=self.agent,
             lat="17.385000",
             lng="78.486700",

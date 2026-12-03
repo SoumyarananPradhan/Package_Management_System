@@ -6,20 +6,27 @@ from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone
 
+from apps.accounts.models import Organization
 from apps.shipments.idempotency import idempotent_request
 from apps.shipments.models import IdempotencyKey
 
 
 class IdempotencyExpiryTests(TestCase):
     def setUp(self):
+        self.organization = Organization.objects.create(
+            name="Idempotency Org",
+            slug="idempotency-test",
+        )
         self.user = get_user_model().objects.create_user(
             email="idempotency-expiry@example.com",
             password="Strong-Password-123",
+            organization=self.organization,
             full_name="Idempotency Expiry",
         )
 
     def test_key_older_than_24_hours_is_available_for_a_new_request(self):
         record = IdempotencyKey.objects.create(
+            organization=self.organization,
             user=self.user,
             key="expired-key",
             request_hash="old-hash",
@@ -45,6 +52,7 @@ class IdempotencyExpiryTests(TestCase):
 
     def test_cleanup_deletes_expired_rows_and_keeps_recent_rows(self):
         old = IdempotencyKey.objects.create(
+            organization=self.organization,
             user=self.user,
             key="old-key",
             request_hash="old-hash",
@@ -52,6 +60,7 @@ class IdempotencyExpiryTests(TestCase):
             response_body={},
         )
         recent = IdempotencyKey.objects.create(
+            organization=self.organization,
             user=self.user,
             key="recent-key",
             request_hash="recent-hash",

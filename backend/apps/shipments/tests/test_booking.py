@@ -10,6 +10,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from apps.accounts.models import Organization
 from apps.shipments.idempotency import (
     IdempotencyConflict,
     canonical_request_hash,
@@ -43,17 +44,24 @@ class BookingModelSetupMixin:
     def setUp(self):
         super().setUp()
         user_model = get_user_model()
+        self.organization = Organization.objects.create(
+            name="Booking Org",
+            slug="booking-test",
+        )
         self.customer_a = user_model.objects.create_user(
             email="a@example.com",
             password="Strong-Password-123",
+            organization=self.organization,
             full_name="Customer A",
         )
         self.customer_b = user_model.objects.create_user(
             email="b@example.com",
             password="Strong-Password-123",
+            organization=self.organization,
             full_name="Customer B",
         )
         self.origin = Hub.objects.create(
+            organization=self.organization,
             code="HYD",
             name="Hyderabad",
             city="Hyderabad",
@@ -62,6 +70,7 @@ class BookingModelSetupMixin:
             lng="78.486700",
         )
         self.destination = Hub.objects.create(
+            organization=self.organization,
             code="BLR",
             name="Bengaluru",
             city="Bengaluru",

@@ -7,6 +7,7 @@ from django.db import close_old_connections
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
+from apps.accounts.models import Organization
 from apps.notifications.services import (
     claim_due_messages,
     dispatch_outbox_batch,
@@ -21,12 +22,18 @@ class NotificationSetupMixin:
     def setUp(self):
         super().setUp()
         user_model = get_user_model()
+        self.organization = Organization.objects.create(
+            name="Notification Org",
+            slug="notification-test",
+        )
         self.customer = user_model.objects.create_user(
             email="notify@example.com",
             password="Strong-Password-123",
+            organization=self.organization,
             full_name="Notify Customer",
         )
         self.hub = Hub.objects.create(
+            organization=self.organization,
             code="HYD",
             name="Hyderabad",
             city="Hyderabad",
@@ -35,6 +42,7 @@ class NotificationSetupMixin:
             lng="78.486700",
         )
         self.shipment = Shipment.objects.create(
+            organization=self.organization,
             tracking_number="CTNOTIFY000001",
             customer=self.customer,
             status=Shipment.Status.CREATED,
@@ -64,13 +72,19 @@ class OutboxDispatchTests(NotificationSetupMixin, TestCase):
         agent = get_user_model().objects.create_user(
             email="outbox-agent@example.com",
             password="Strong-Password-123",
+            organization=self.organization,
             full_name="Outbox Agent",
             role=User.Role.AGENT,
         )
-        AgentProfile.objects.create(user=agent, hub=self.hub)
+        AgentProfile.objects.create(
+            organization=self.organization,
+            user=agent,
+            hub=self.hub,
+        )
         self.shipment.status = Shipment.Status.IN_TRANSIT
         self.shipment.save(update_fields=["status"])
         Assignment.objects.create(
+            organization=self.organization,
             shipment=self.shipment,
             agent=agent,
             kind=Assignment.Kind.DELIVERY,
@@ -105,6 +119,7 @@ class OutboxDispatchTests(NotificationSetupMixin, TestCase):
         self.assertNotIn(otp, "\n".join(logs.output))
     def test_retry_backoff_then_failed_at_attempt_five(self):
         row = OutboxMessage.objects.create(
+            organization=self.organization,
             event_type="shipment.delivered",
             shipment=self.shipment,
             payload={
@@ -122,7 +137,10 @@ class OutboxDispatchTests(NotificationSetupMixin, TestCase):
                 if row.status == OutboxMessage.Status.PENDING:
                     row.available_at = timezone.now()
                     row.save(update_fields=["available_at"])
-                    dispatch_outbox_batch(limit=10)
+                    dispatch_outbox_batch(
+                        organization_id=self.organization.id,
+                        limit=10,
+                    )
         row.refresh_from_db()
         self.assertEqual(row.status, OutboxMessage.Status.FAILED)
         self.assertEqual(row.attempts, 5)
@@ -130,6 +148,7 @@ class OutboxDispatchTests(NotificationSetupMixin, TestCase):
 
     def test_send_success_marks_sent(self):
         row = OutboxMessage.objects.create(
+            organization=self.organization,
             event_type="shipment.created",
             shipment=self.shipment,
             payload={
@@ -138,7 +157,10 @@ class OutboxDispatchTests(NotificationSetupMixin, TestCase):
             },
         )
         with patch("apps.notifications.services.send_outbox_message"):
-            dispatch_outbox_batch(limit=10)
+            dispatch_outbox_batch(
+                organization_id=self.organization.id,
+                limit=10,
+            )
         row.refresh_from_db()
         self.assertEqual(row.status, OutboxMessage.Status.SENT)
         self.assertIsNotNone(row.sent_at)
@@ -163,6 +185,7 @@ class OutboxConcurrencyTests(NotificationSetupMixin, TransactionTestCase):
     def test_concurrent_dispatchers_claim_disjoint_rows(self):
         for index in range(2):
             OutboxMessage.objects.create(
+                organization=self.organization,
                 event_type="shipment.created",
                 shipment=self.shipment,
                 payload={"shipment_id": self.shipment.id, "index": index},
@@ -172,7 +195,10 @@ class OutboxConcurrencyTests(NotificationSetupMixin, TransactionTestCase):
         def worker():
             close_old_connections()
             try:
-                ids = claim_due_messages(limit=2)
+                ids = claim_due_messages(
+                    organization_id=self.organization.id,
+                    limit=2,
+                )
                 claimed.append(ids)
             finally:
                 close_old_connections()

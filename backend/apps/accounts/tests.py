@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -6,12 +7,68 @@ from django.db import IntegrityError, OperationalError, transaction
 from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework.test import APIClient
 
+from apps.accounts.models import Organization
+from apps.accounts.throttles import get_client_ip
+
+
+class ClientIpTests(SimpleTestCase):
+    @override_settings(NUM_PROXIES=0)
+    def test_without_trusted_proxies_uses_remote_addr(self):
+        request = SimpleNamespace(
+            META={
+                "REMOTE_ADDR": "10.0.0.2",
+                "HTTP_X_FORWARDED_FOR": "198.51.100.25",
+            }
+        )
+
+        self.assertEqual(get_client_ip(request), "10.0.0.2")
+
+    @override_settings(NUM_PROXIES=1)
+    def test_selects_client_before_one_trusted_proxy(self):
+        request = SimpleNamespace(
+            META={
+                "REMOTE_ADDR": "10.0.0.2",
+                "HTTP_X_FORWARDED_FOR": "198.51.100.25",
+            }
+        )
+
+        self.assertEqual(get_client_ip(request), "198.51.100.25")
+
+    @override_settings(NUM_PROXIES=2)
+    def test_selects_client_before_two_trusted_proxies(self):
+        request = SimpleNamespace(
+            META={
+                "REMOTE_ADDR": "10.0.0.3",
+                "HTTP_X_FORWARDED_FOR": "198.51.100.25, 10.0.0.2",
+            }
+        )
+
+        self.assertEqual(get_client_ip(request), "198.51.100.25")
+
+    @override_settings(NUM_PROXIES=2)
+    def test_short_forwarded_chain_falls_back_to_remote_addr(self):
+        request = SimpleNamespace(
+            META={
+                "REMOTE_ADDR": "10.0.0.2",
+                "HTTP_X_FORWARDED_FOR": "198.51.100.25",
+            }
+        )
+
+        self.assertEqual(get_client_ip(request), "10.0.0.2")
+
 
 class UserModelTests(TestCase):
+    def setUp(self):
+        self.organization = Organization.objects.create(
+            name="Account Test Org",
+            slug="account-model-test",
+        )
+
     def test_email_is_normalized_and_role_defaults_to_customer(self):
         user = get_user_model().objects.create_user(
             email="Courier.Example@Example.com",
             password="test-password",
+            organization=self.organization,
         )
 
         self.assertEqual(user.email, "courier.example@example.com")
@@ -21,6 +78,7 @@ class UserModelTests(TestCase):
         user = get_user_model().objects.create_user(
             email="person@example.com",
             password="test-password",
+            organization=self.organization,
         )
 
         self.assertEqual(
@@ -33,6 +91,7 @@ class UserModelTests(TestCase):
         user_model.objects.create_user(
             email="person@example.com",
             password="test-password",
+            organization=self.organization,
         )
 
         with self.assertRaises(IntegrityError), transaction.atomic():
@@ -93,6 +152,10 @@ class ApiErrorFormatTests(SimpleTestCase):
 class AuthenticationApiTests(TestCase):
     def setUp(self):
         cache.clear()
+        self.organization = Organization.objects.create(
+            name="Legacy Organization",
+            slug="legacy",
+        )
         self.client = APIClient(enforce_csrf_checks=True)
         self.login_url = "/api/v1/auth/login"
         self.register_url = "/api/v1/auth/register"
@@ -111,6 +174,7 @@ class AuthenticationApiTests(TestCase):
             self.register_url,
             {
                 "email": email,
+                "organization_slug": "legacy",
                 "full_name": "Test Customer",
                 "phone": "+91 9999999999",
                 "password": "Strong-Password-123",
@@ -125,6 +189,7 @@ class AuthenticationApiTests(TestCase):
             self.register_url,
             {
                 "email": "csrf@example.com",
+                "organization_slug": "legacy",
                 "full_name": "CSRF Test",
                 "password": "Strong-Password-123",
             },
@@ -136,6 +201,7 @@ class AuthenticationApiTests(TestCase):
             self.login_url,
             {
                 "email": "nobody@example.com",
+                "organization_slug": "legacy",
                 "password": "Strong-Password-123",
             },
             format="json",
@@ -159,6 +225,7 @@ class AuthenticationApiTests(TestCase):
             self.register_url,
             {
                 "email": "CUSTOMER@EXAMPLE.COM",
+                "organization_slug": "legacy",
                 "full_name": "Another Customer",
                 "password": "Strong-Password-123",
             },
@@ -185,6 +252,7 @@ class AuthenticationApiTests(TestCase):
                 self.login_url,
                 {
                     "email": "missing@example.com",
+                    "organization_slug": "legacy",
                     "password": "Wrong-Password-123",
                 },
                 format="json",
@@ -201,6 +269,7 @@ class AuthenticationApiTests(TestCase):
             self.login_url,
             {
                 "email": "missing@example.com",
+                "organization_slug": "legacy",
                 "password": "Wrong-Password-123",
             },
             format="json",
@@ -217,6 +286,7 @@ class AuthenticationApiTests(TestCase):
         user = get_user_model().objects.create_user(
             email="Login.User@Example.com",
             password="Strong-Password-123",
+            organization=self.organization,
             full_name="Login User",
             phone="+91 8888888888",
         )
@@ -225,6 +295,7 @@ class AuthenticationApiTests(TestCase):
             self.login_url,
             {
                 "email": "LOGIN.USER@EXAMPLE.COM",
+                "organization_slug": "legacy",
                 "password": "Strong-Password-123",
             },
             format="json",
@@ -244,12 +315,17 @@ class AuthenticationApiTests(TestCase):
         get_user_model().objects.create_user(
             email="logout@example.com",
             password="Strong-Password-123",
+            organization=self.organization,
             full_name="Logout User",
         )
         headers = self.get_csrf_header()
         login_response = self.client.post(
             self.login_url,
-            {"email": "logout@example.com", "password": "Strong-Password-123"},
+            {
+                "email": "logout@example.com",
+                "organization_slug": "legacy",
+                "password": "Strong-Password-123",
+            },
             format="json",
             **headers,
         )

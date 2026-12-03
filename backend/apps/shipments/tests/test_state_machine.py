@@ -7,6 +7,7 @@ from django.db import close_old_connections
 from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 
+from apps.accounts.models import AuditEvent, Organization
 from apps.shipments.idempotency import canonical_request_hash, idempotent_request
 from apps.shipments.models import Assignment, Shipment
 from apps.shipments.services import (
@@ -23,41 +24,52 @@ class CoreSetupMixin:
         super().setUp()
         os.environ["OTP_SECRET"] = "test-otp-secret"
         user_model = get_user_model()
+        self.organization = Organization.objects.create(
+            name="Core Org",
+            slug="core-test",
+        )
         self.customer = user_model.objects.create_user(
             email="core-customer@example.com",
             password="Strong-Password-123",
+            organization=self.organization,
             full_name="Core Customer",
         )
         self.customer_b = user_model.objects.create_user(
             email="core-customer-b@example.com",
             password="Strong-Password-123",
+            organization=self.organization,
             full_name="Other Customer",
         )
         self.ops = user_model.objects.create_user(
             email="core-ops@example.com",
             password="Strong-Password-123",
+            organization=self.organization,
             full_name="Core OPS",
             role=user_model.Role.OPS,
         )
         self.pickup_agent = user_model.objects.create_user(
             email="pickup-agent@example.com",
             password="Strong-Password-123",
+            organization=self.organization,
             full_name="Pickup Agent",
             role=user_model.Role.AGENT,
         )
         self.delivery_agent = user_model.objects.create_user(
             email="delivery-agent@example.com",
             password="Strong-Password-123",
+            organization=self.organization,
             full_name="Delivery Agent",
             role=user_model.Role.AGENT,
         )
         self.other_delivery_agent = user_model.objects.create_user(
             email="delivery-agent-2@example.com",
             password="Strong-Password-123",
+            organization=self.organization,
             full_name="Delivery Agent 2",
             role=user_model.Role.AGENT,
         )
         self.origin = Hub.objects.create(
+            organization=self.organization,
             code="HYD",
             name="Hyderabad",
             city="Hyderabad",
@@ -66,6 +78,7 @@ class CoreSetupMixin:
             lng="78.486700",
         )
         self.destination = Hub.objects.create(
+            organization=self.organization,
             code="BLR",
             name="Bengaluru",
             city="Bengaluru",
@@ -74,18 +87,22 @@ class CoreSetupMixin:
             lng="77.594600",
         )
         self.pickup_profile = AgentProfile.objects.create(
+            organization=self.organization,
             user=self.pickup_agent,
             hub=self.origin,
         )
         self.delivery_profile = AgentProfile.objects.create(
+            organization=self.organization,
             user=self.delivery_agent,
             hub=self.destination,
         )
         self.other_delivery_profile = AgentProfile.objects.create(
+            organization=self.organization,
             user=self.other_delivery_agent,
             hub=self.destination,
         )
         self.shipment = Shipment.objects.create(
+            organization=self.organization,
             tracking_number="CTTEST00000001",
             customer=self.customer,
             status=Shipment.Status.CREATED,
@@ -124,6 +141,56 @@ class CoreSetupMixin:
 
 
 class StateMachineTableTests(CoreSetupMixin, TestCase):
+    def test_assignment_cancellation_and_ops_transition_are_audited(self):
+        self.assign_pickup()
+        transition_shipment(
+            shipment_id=self.shipment.id,
+            actor=self.customer,
+            to_status=Shipment.Status.CANCELLED,
+            data={},
+            request_id="cancel-request",
+        )
+        self.assertTrue(
+            AuditEvent.objects.filter(
+                organization=self.organization,
+                action="shipment.assigned",
+                target_id=str(self.shipment.id),
+            ).exists()
+        )
+        self.assertTrue(
+            AuditEvent.objects.filter(
+                organization=self.organization,
+                action="shipment.cancelled",
+                actor=self.customer,
+                request_id="cancel-request",
+            ).exists()
+        )
+
+        self.shipment.status = Shipment.Status.PICKUP_ASSIGNED
+        self.shipment.save(update_fields=["status"])
+        self.assign_pickup()
+        transition_shipment(
+            shipment_id=self.shipment.id,
+            actor=self.pickup_agent,
+            to_status=Shipment.Status.PICKED_UP,
+            data={},
+        )
+        transition_shipment(
+            shipment_id=self.shipment.id,
+            actor=self.ops,
+            to_status=Shipment.Status.IN_TRANSIT,
+            data={"hub_id": self.origin.id},
+            request_id="ops-request",
+        )
+        self.assertTrue(
+            AuditEvent.objects.filter(
+                organization=self.organization,
+                action="ops.shipment_transition",
+                actor=self.ops,
+                request_id="ops-request",
+            ).exists()
+        )
+
     def test_table_covers_expected_pairs_and_roles(self):
         expected = {
             ("CREATED", "PICKUP_ASSIGNED"): "OPS",
@@ -242,6 +309,7 @@ class TransitionEffectTests(CoreSetupMixin, TestCase):
         self.assertEqual(self.shipment.status, Shipment.Status.CANCELLED)
 
         rto_shipment = Shipment.objects.create(
+            organization=self.organization,
             tracking_number="CTTEST00000002",
             customer=self.customer,
             status=Shipment.Status.DELIVERY_FAILED,
@@ -260,6 +328,7 @@ class TransitionEffectTests(CoreSetupMixin, TestCase):
             price_paise=9000,
         )
         Assignment.objects.create(
+            organization=self.organization,
             shipment=rto_shipment,
             agent=self.delivery_agent,
             kind=Assignment.Kind.DELIVERY,
@@ -386,10 +455,15 @@ class AssignmentConcurrencyTests(CoreSetupMixin, TransactionTestCase):
         second_agent = get_user_model().objects.create_user(
             email="pickup-agent-2@example.com",
             password="Strong-Password-123",
+            organization=self.organization,
             full_name="Pickup Agent 2",
             role=get_user_model().Role.AGENT,
         )
-        AgentProfile.objects.create(user=second_agent, hub=self.origin)
+        AgentProfile.objects.create(
+            organization=self.organization,
+            user=second_agent,
+            hub=self.origin,
+        )
 
         threads = [
             threading.Thread(target=worker, args=(first_thread_agent,)),

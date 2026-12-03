@@ -46,7 +46,11 @@ def idempotent_request(*, user, key, request_hash, work):
     with transaction.atomic():
         existing = (
             IdempotencyKey.objects.select_for_update()
-            .filter(user=user, key=key)
+            .filter(
+                organization_id=user.organization_id,
+                user=user,
+                key=key,
+            )
             .first()
         )
         if (
@@ -63,6 +67,7 @@ def idempotent_request(*, user, key, request_hash, work):
         try:
             with transaction.atomic():
                 record = IdempotencyKey.objects.create(
+                    organization_id=user.organization_id,
                     user=user,
                     key=key,
                     request_hash=request_hash,
@@ -72,7 +77,11 @@ def idempotent_request(*, user, key, request_hash, work):
         except IntegrityError as conflict:
             record = (
                 IdempotencyKey.objects.select_for_update()
-                .filter(user=user, key=key)
+                .filter(
+                    organization_id=user.organization_id,
+                    user=user,
+                    key=key,
+                )
                 .first()
             )
             if record is None:

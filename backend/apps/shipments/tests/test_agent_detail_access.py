@@ -2,6 +2,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
 
+from apps.accounts.models import Organization
 from apps.shipments.models import Assignment, Shipment
 from apps.tracking.models import Hub
 
@@ -9,18 +10,25 @@ from apps.tracking.models import Hub
 class AgentDetailAccessTests(TestCase):
     def setUp(self):
         user_model = get_user_model()
+        self.organization = Organization.objects.create(
+            name="Detail Org",
+            slug="detail-test",
+        )
         self.owner = user_model.objects.create_user(
             email="detail-owner@example.com",
             password="Strong-Password-123",
+            organization=self.organization,
             full_name="Owner",
         )
         self.agent = user_model.objects.create_user(
             email="detail-agent@example.com",
             password="Strong-Password-123",
+            organization=self.organization,
             full_name="Agent",
             role=user_model.Role.AGENT,
         )
         self.hub = Hub.objects.create(
+            organization=self.organization,
             code="HYD",
             name="Hyderabad",
             city="Hyderabad",
@@ -29,6 +37,7 @@ class AgentDetailAccessTests(TestCase):
             lng="78.486700",
         )
         self.shipment = Shipment.objects.create(
+            organization=self.organization,
             tracking_number="CTDETAIL000001",
             customer=self.owner,
             status=Shipment.Status.PICKUP_ASSIGNED,
@@ -47,6 +56,7 @@ class AgentDetailAccessTests(TestCase):
             price_paise=5000,
         )
         self.assignment = Assignment.objects.create(
+            organization=self.organization,
             shipment=self.shipment,
             agent=self.agent,
             kind=Assignment.Kind.PICKUP,

@@ -3,6 +3,7 @@ from django.urls import path
 from .views import (
     AgentTasksView,
     OpsAgentsView,
+    OpsBulkAssignmentView,
     OpsShipmentsView,
     OpsSummaryView,
     PublicTrackingView,
@@ -37,5 +38,6 @@ urlpatterns = [
     path("agent/tasks", AgentTasksView.as_view()),
     path("ops/shipments", OpsShipmentsView.as_view()),
     path("ops/agents", OpsAgentsView.as_view()),
+    path("ops/assignments/bulk", OpsBulkAssignmentView.as_view()),
     path("ops/summary", OpsSummaryView.as_view()),
 ]

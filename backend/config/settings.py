@@ -49,6 +49,7 @@ if not SECRET_KEY:
     raise ImproperlyConfigured("SECRET_KEY must be set in the environment.")
 
 DEBUG = env_bool("DEBUG", False)
+ENABLE_ADMIN = env_bool("ENABLE_ADMIN", False)
 NUM_PROXIES = int(os.environ.get("NUM_PROXIES", "0"))
 ALLOWED_HOSTS = env_list(
     "ALLOWED_HOSTS",
@@ -78,6 +79,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "config.middleware.RequestIdMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",

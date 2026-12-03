@@ -4,17 +4,17 @@ from rest_framework.response import Response
 from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.views import APIView
 
-from .models import Hub
 from .serializers import HubOptionSerializer, LocationPingSerializer
+from .selectors import hubs_for_organization
 from .services import create_location_ping
 
 
 class OpsHubsView(APIView):
     @extend_schema(responses=HubOptionSerializer(many=True))
     def get(self, request):
-        if request.user.role != "OPS":
+        if request.user.role not in ("OPS", "OWNER"):
             raise PermissionDenied("Only operations users may view hubs.")
-        hubs = Hub.objects.order_by("name", "city", "id")
+        hubs = hubs_for_organization(request.user.organization_id)
         return Response(HubOptionSerializer(hubs, many=True).data)
 
 
