@@ -86,6 +86,12 @@ class CoreSetupMixin:
             lat="12.971600",
             lng="77.594600",
         )
+        self.pickup_agent.branch = self.origin
+        self.pickup_agent.save(update_fields=["branch"])
+        self.delivery_agent.branch = self.destination
+        self.delivery_agent.save(update_fields=["branch"])
+        self.other_delivery_agent.branch = self.destination
+        self.other_delivery_agent.save(update_fields=["branch"])
         self.pickup_profile = AgentProfile.objects.create(
             organization=self.organization,
             user=self.pickup_agent,

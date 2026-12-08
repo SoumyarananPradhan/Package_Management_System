@@ -1,5 +1,6 @@
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.functions import Lower
 from django.utils import timezone
@@ -34,7 +35,7 @@ class UserManager(BaseUserManager):
     def create_superuser(self, email, password=None, **extra_fields):
         extra_fields.setdefault("is_staff", True)
         extra_fields.setdefault("is_superuser", True)
-        extra_fields.setdefault("role", User.Role.OPS)
+        extra_fields.setdefault("role", User.Role.ADMIN)
         if extra_fields.get("is_staff") is not True:
             raise ValueError("Superusers must have is_staff=True.")
         if extra_fields.get("is_superuser") is not True:
@@ -44,20 +45,32 @@ class UserManager(BaseUserManager):
 
 class User(AbstractBaseUser, PermissionsMixin):
     class Role(models.TextChoices):
-        OWNER = "OWNER", "Owner"
-        CUSTOMER = "CUSTOMER", "Customer"
-        AGENT = "AGENT", "Agent"
+        ADMIN = "ADMIN", "Admin"
+        HUB_MANAGER = "HUB_MANAGER", "Hub manager"
+        COUNTER_STAFF = "COUNTER_STAFF", "Counter staff"
         OPS = "OPS", "Operations"
+        FINANCE = "FINANCE", "Finance"
+        AGENT = "AGENT", "Agent"
+        CUSTOMER = "CUSTOMER", "Customer"
 
     organization = models.ForeignKey(
         Organization,
         on_delete=models.PROTECT,
         related_name="users",
+        null=True,
+        blank=True,
+    )
+    branch = models.ForeignKey(
+        "tracking.Hub",
+        on_delete=models.PROTECT,
+        related_name="staff",
+        null=True,
+        blank=True,
     )
     email = models.EmailField(unique=True)
     full_name = models.CharField(max_length=150)
     phone = models.CharField(max_length=32, blank=True)
-    role = models.CharField(max_length=10, choices=Role.choices, default=Role.CUSTOMER)
+    role = models.CharField(max_length=16, choices=Role.choices, default=Role.CUSTOMER)
     is_staff = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
     date_joined = models.DateTimeField(default=timezone.now)
@@ -65,7 +78,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     objects = UserManager()
 
     USERNAME_FIELD = "email"
-    REQUIRED_FIELDS = ["organization"]
+    REQUIRED_FIELDS = []
 
     class Meta:
         constraints = [
@@ -178,3 +191,50 @@ class AuditEvent(models.Model):
 
     def delete(self, *args, **kwargs):
         raise RuntimeError("Audit events can only be removed by retention purge.")
+
+
+class RoleMigrationSnapshot(models.Model):
+    user = models.OneToOneField(
+        User,
+        on_delete=models.PROTECT,
+        related_name="role_migration_snapshot",
+    )
+    legacy_role = models.CharField(max_length=10)
+    legacy_branch_id = models.PositiveBigIntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class CompanySettings(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    discrepancy_threshold_paise = models.PositiveIntegerField(default=5000)
+    pickup_sla_hours = models.PositiveSmallIntegerField(default=4)
+    hub_dispatch_sla_hours = models.PositiveSmallIntegerField(default=6)
+    out_for_delivery_sla_hours = models.PositiveSmallIntegerField(default=12)
+    require_staff_totp = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(pk=1),
+                name="company_settings_singleton_pk",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(pickup_sla_hours__gte=1)
+                    & models.Q(hub_dispatch_sla_hours__gte=1)
+                    & models.Q(out_for_delivery_sla_hours__gte=1)
+                ),
+                name="company_settings_sla_positive",
+            ),
+        ]
+
+    @classmethod
+    def get_solo(cls):
+        settings, _ = cls.objects.get_or_create(pk=1)
+        return settings
+
+    def save(self, *args, **kwargs):
+        if self.pk not in (None, 1):
+            raise ValidationError("CompanySettings must use the singleton key 1.")
+        self.pk = 1
+        return super().save(*args, **kwargs)

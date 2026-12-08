@@ -13,9 +13,11 @@ from rest_framework.exceptions import APIException, PermissionDenied
 from apps.accounts.audit import record_audit_event
 from apps.accounts.models import User
 from apps.tracking.models import AgentProfile, Hub, TrackingEvent
+from apps.tracking.selectors import branches_for_user
 
 from .models import Assignment, IdempotencyKey, OutboxMessage, Shipment
 from .pricing import calculate_price_paise
+from .selectors import shipment_visible_queryset_for
 from .state_machine import TRANSITIONS
 from .tracking_numbers import generate_tracking_number
 
@@ -39,32 +41,11 @@ class TransitionResultException(APIException):
 
 
 def _shipment_is_visible(shipment, user):
-    if user.role in (User.Role.OPS, User.Role.OWNER):
-        return True
-    if user.role == User.Role.CUSTOMER:
-        return shipment.customer_id == user.id
-    if user.role == User.Role.AGENT:
-        return Assignment.objects.filter(
-            shipment=shipment,
-            agent=user,
-            status=Assignment.Status.ACTIVE,
-            organization_id=user.organization_id,
-        ).exists()
-    return False
+    return shipment_visible_queryset_for(user).filter(pk=shipment.pk).exists()
 
 
 def _transition_is_visible(shipment, user):
-    if user.role in (User.Role.OPS, User.Role.OWNER):
-        return True
-    if user.role == User.Role.CUSTOMER:
-        return shipment.customer_id == user.id
-    if user.role == User.Role.AGENT:
-        return Assignment.objects.filter(
-            shipment=shipment,
-            agent=user,
-            organization_id=user.organization_id,
-        ).exists()
-    return False
+    return _shipment_is_visible(shipment, user)
 
 
 def _active_assignment(shipment, kind):
@@ -72,7 +53,6 @@ def _active_assignment(shipment, kind):
         shipment=shipment,
         kind=kind,
         status=Assignment.Status.ACTIVE,
-        organization_id=shipment.organization_id,
     ).first()
 
 
@@ -81,7 +61,6 @@ def _cancel_active_assignments(shipment):
     Assignment.objects.filter(
         shipment=shipment,
         status=Assignment.Status.ACTIVE,
-        organization_id=shipment.organization_id,
     ).update(status=Assignment.Status.CANCELLED, closed_at=now)
 
 
@@ -91,7 +70,6 @@ def _complete_assignment(shipment, kind):
         shipment=shipment,
         kind=kind,
         status=Assignment.Status.ACTIVE,
-        organization_id=shipment.organization_id,
     ).update(status=Assignment.Status.COMPLETED, closed_at=now)
 
 
@@ -151,7 +129,7 @@ def _apply_transition_locked(
     )
     public_note, internal_note = _tracking_note(from_status, to_status, data)
     event = TrackingEvent.objects.create(
-        organization_id=shipment.organization_id,
+        organization=None,
         shipment=shipment,
         from_status=from_status,
         to_status=to_status,
@@ -180,7 +158,7 @@ def _queue_outbox_for_event(*, event, shipment, from_status, to_status):
     if to_status == Shipment.Status.OUT_FOR_DELIVERY:
         payload["delivery_otp_required"] = True
     OutboxMessage.objects.create(
-        organization_id=shipment.organization_id,
+        organization=None,
         event_type=f"shipment.{to_status.lower()}",
         shipment=shipment,
         payload=payload,
@@ -199,7 +177,6 @@ def _queue_outbox_for_event(*, event, shipment, from_status, to_status):
                 from apps.notifications.services import dispatch_outbox_batch
 
                 dispatch_outbox_batch(
-                    organization_id=shipment.organization_id,
                     limit=50,
                 )
             except Exception:
@@ -214,9 +191,7 @@ def _queue_outbox_for_event(*, event, shipment, from_status, to_status):
 def allowed_transitions_for(shipment, user):
     assignments = list(shipment.assignments.all())
     allowed = []
-    effective_role = (
-        User.Role.OPS if user.role == User.Role.OWNER else user.role
-    )
+    effective_role = user.role
     if user.role == User.Role.AGENT and not any(
         assignment.agent_id == user.id
         and assignment.status == Assignment.Status.ACTIVE
@@ -285,7 +260,6 @@ def transition_shipment(
             "customer",
         ).filter(
             pk=shipment_id,
-            organization_id=actor.organization_id,
         ).first()
         if shipment is None or not _transition_is_visible(shipment, actor):
             raise Http404
@@ -295,9 +269,7 @@ def transition_shipment(
             raise IllegalTransition()
         if rule.get("internal"):
             raise IllegalTransition()
-        effective_role = (
-            User.Role.OPS if actor.role == User.Role.OWNER else actor.role
-        )
+        effective_role = actor.role
         if effective_role not in rule["roles"]:
             raise PermissionDenied("This role cannot perform this transition.")
 
@@ -322,9 +294,13 @@ def transition_shipment(
             hub_id = data["hub_id"]
             hub = Hub.objects.select_for_update().filter(
                 pk=hub_id,
-                organization_id=actor.organization_id,
+                branch_type=Hub.Type.HUB,
+                is_active=True,
             ).first()
-            if hub is None:
+            if (
+                hub is None
+                or not branches_for_user(actor).filter(pk=hub_id).exists()
+            ):
                 raise Http404
 
         if to_status == Shipment.Status.OUT_FOR_DELIVERY:
@@ -370,13 +346,17 @@ def transition_shipment(
         )
         if to_status == Shipment.Status.CANCELLED:
             action = "shipment.cancelled"
-        elif actor.role in (User.Role.OPS, User.Role.OWNER):
+        elif actor.role in (
+            User.Role.ADMIN,
+            User.Role.OPS,
+            User.Role.HUB_MANAGER,
+        ):
             action = "ops.shipment_transition"
         else:
             action = None
         if action is not None:
             record_audit_event(
-                organization=actor.organization,
+                organization=None,
                 actor=actor,
                 action=action,
                 target_type="shipment",
@@ -397,8 +377,14 @@ def _assign_shipment_locked(
     if (
         profile is None
         or profile.user.role != User.Role.AGENT
-        or profile.organization_id != shipment.organization_id
-        or assigned_by.organization_id != shipment.organization_id
+        or profile.user.branch_id != profile.hub_id
+        or (
+            assigned_by.role == User.Role.HUB_MANAGER
+            and not branches_for_user(assigned_by).filter(
+                pk=profile.hub_id,
+                branch_type=Hub.Type.HUB,
+            ).exists()
+        )
     ):
         raise Http404
 
@@ -430,7 +416,6 @@ def _assign_shipment_locked(
             shipment=shipment,
             kind=assignment_kind,
             status=Assignment.Status.ACTIVE,
-            organization_id=shipment.organization_id,
         )
         .first()
     )
@@ -444,7 +429,7 @@ def _assign_shipment_locked(
         active.save(update_fields=["status", "closed_at"])
 
     assignment = Assignment.objects.create(
-        organization_id=shipment.organization_id,
+        organization=None,
         shipment=shipment,
         agent=profile.user,
         kind=assignment_kind,
@@ -468,13 +453,12 @@ def _assign_shipment_locked(
     return assignment
 
 
-def _lock_agent_profile(agent_id, organization_id):
+def _lock_agent_profile(agent_id):
     return (
         AgentProfile.objects.select_for_update()
         .select_related("hub", "user")
         .filter(
             user_id=agent_id,
-            organization_id=organization_id,
             user__role=User.Role.AGENT,
         )
         .first()
@@ -490,21 +474,23 @@ def assign_shipment(
     replaces_assignment_id,
     request_id: str | None = None,
 ):
-    if assigned_by.role not in (User.Role.OPS, User.Role.OWNER):
+    if assigned_by.role not in (
+        User.Role.ADMIN,
+        User.Role.OPS,
+        User.Role.HUB_MANAGER,
+    ):
         raise PermissionDenied("Only operations users may assign shipments.")
 
     with transaction.atomic():
         shipment = (
-            Shipment.objects.select_for_update()
-            .filter(
-                pk=shipment_id,
-                organization_id=assigned_by.organization_id,
-            )
+            shipment_visible_queryset_for(assigned_by)
+            .select_for_update()
+            .filter(pk=shipment_id)
             .first()
         )
         if shipment is None:
             raise Http404
-        profile = _lock_agent_profile(agent_id, assigned_by.organization_id)
+        profile = _lock_agent_profile(agent_id)
         previous = _active_assignment(
             shipment,
             kind,
@@ -517,7 +503,7 @@ def assign_shipment(
             replaces_assignment_id=replaces_assignment_id,
         )
         record_audit_event(
-            organization=assigned_by.organization,
+            organization=None,
             actor=assigned_by,
             action=(
                 "shipment.assignment_replaced"
@@ -539,21 +525,23 @@ def bulk_assign_shipments(
     assigned_by,
     request_id: str | None = None,
 ):
-    if assigned_by.role not in (User.Role.OPS, User.Role.OWNER):
+    if assigned_by.role not in (
+        User.Role.ADMIN,
+        User.Role.OPS,
+        User.Role.HUB_MANAGER,
+    ):
         raise PermissionDenied("Only operations users may assign shipments.")
 
     with transaction.atomic():
         shipment_ids = [item["shipment_id"] for item in items]
         shipments = list(
-            Shipment.objects.select_for_update()
-            .filter(
-                pk__in=shipment_ids,
-                organization_id=assigned_by.organization_id,
-            )
+            shipment_visible_queryset_for(assigned_by)
+            .select_for_update()
+            .filter(pk__in=shipment_ids)
             .order_by("pk")
         )
         shipments_by_id = {shipment.pk: shipment for shipment in shipments}
-        profile = _lock_agent_profile(agent_id, assigned_by.organization_id)
+        profile = _lock_agent_profile(agent_id)
         results = []
 
         for item in items:
@@ -573,7 +561,7 @@ def bulk_assign_shipments(
                         ],
                     )
                     record_audit_event(
-                        organization=assigned_by.organization,
+                        organization=None,
                         actor=assigned_by,
                         action="shipment.assigned",
                         target_type="shipment",
@@ -631,10 +619,12 @@ def create_shipment(
     destination_hub,
 ):
     if (
-        customer.organization_id != origin_hub.organization_id
-        or customer.organization_id != destination_hub.organization_id
+        origin_hub.branch_type != Hub.Type.HUB
+        or destination_hub.branch_type != Hub.Type.HUB
+        or not origin_hub.is_active
+        or not destination_hub.is_active
     ):
-        raise ValueError("Shipment customer and hubs must share an organization.")
+        raise ValueError("Shipment routing must use active hubs.")
     price = calculate_price_paise(
         weight_grams=weight_grams,
         origin_hub_id=origin_hub.id,
@@ -647,7 +637,7 @@ def create_shipment(
             try:
                 with transaction.atomic():
                     shipment = Shipment.objects.create(
-                        organization_id=customer.organization_id,
+                        organization=None,
                         tracking_number=tracking_number,
                         customer=customer,
                         status=Shipment.Status.CREATED,
@@ -669,7 +659,7 @@ def create_shipment(
                 continue
 
             event = TrackingEvent.objects.create(
-                organization_id=customer.organization_id,
+                organization=None,
                 shipment=shipment,
                 from_status=None,
                 to_status=Shipment.Status.CREATED,

@@ -86,6 +86,16 @@ class UserModelTests(TestCase):
             user,
         )
 
+    def test_company_customer_does_not_need_a_legacy_organization(self):
+        user = get_user_model().objects.create_user(
+            email="company-customer@example.com",
+            password="test-password",
+            full_name="Company Customer",
+        )
+
+        self.assertIsNone(user.organization_id)
+        self.assertEqual(user.role, get_user_model().Role.CUSTOMER)
+
     def test_database_enforces_case_insensitive_email_uniqueness(self):
         user_model = get_user_model()
         user_model.objects.create_user(

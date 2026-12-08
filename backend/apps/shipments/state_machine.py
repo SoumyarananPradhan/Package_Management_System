@@ -2,18 +2,22 @@ from apps.accounts.models import User
 
 TRANSITIONS = {
     ("CREATED", "PICKUP_ASSIGNED"): {
-        "roles": frozenset({User.Role.OPS}),
+        "roles": frozenset({User.Role.ADMIN, User.Role.OPS}),
         "required": frozenset(),
         "effect": "pickup_assignment",
         "internal": True,
     },
     ("CREATED", "CANCELLED"): {
-        "roles": frozenset({User.Role.CUSTOMER, User.Role.OPS}),
+        "roles": frozenset(
+            {User.Role.CUSTOMER, User.Role.ADMIN, User.Role.OPS, User.Role.HUB_MANAGER}
+        ),
         "required": frozenset(),
         "effect": "cancel_active",
     },
     ("PICKUP_ASSIGNED", "CANCELLED"): {
-        "roles": frozenset({User.Role.CUSTOMER, User.Role.OPS}),
+        "roles": frozenset(
+            {User.Role.CUSTOMER, User.Role.ADMIN, User.Role.OPS, User.Role.HUB_MANAGER}
+        ),
         "required": frozenset(),
         "effect": "cancel_active",
     },
@@ -24,7 +28,7 @@ TRANSITIONS = {
         "assignment_kind": "PICKUP",
     },
     ("PICKED_UP", "IN_TRANSIT"): {
-        "roles": frozenset({User.Role.OPS}),
+        "roles": frozenset({User.Role.ADMIN, User.Role.OPS, User.Role.HUB_MANAGER}),
         "required": frozenset({"hub_id"}),
         "effect": "set_hub",
     },
@@ -53,12 +57,12 @@ TRANSITIONS = {
         "assignment_kind": "DELIVERY",
     },
     ("DELIVERY_FAILED", "RTO_IN_TRANSIT"): {
-        "roles": frozenset({User.Role.OPS}),
+        "roles": frozenset({User.Role.ADMIN, User.Role.OPS}),
         "required": frozenset(),
         "effect": "cancel_active",
     },
     ("RTO_IN_TRANSIT", "RETURNED"): {
-        "roles": frozenset({User.Role.OPS}),
+        "roles": frozenset({User.Role.ADMIN, User.Role.OPS}),
         "required": frozenset(),
         "effect": "none",
     },

@@ -57,6 +57,10 @@ class EndpointRoleOwnershipTests(TestCase):
             lat="17.385000",
             lng="78.486700",
         )
+        self.agent.branch = self.hub
+        self.agent.save(update_fields=["branch"])
+        self.stranger.branch = self.hub
+        self.stranger.save(update_fields=["branch"])
         self.shipment = Shipment.objects.create(
             organization=self.organization,
             tracking_number="CTMATRIX000001",
@@ -237,7 +241,7 @@ class EndpointRoleOwnershipTests(TestCase):
                 )
                 self.assertEqual(response.status_code, 403)
 
-    def test_guessed_cross_organization_shipment_agent_and_hub_are_hidden(self):
+    def test_legacy_organization_data_uses_single_company_scope(self):
         other_organization = Organization.objects.create(
             name="Other Permission Org",
             slug="other-permission-test",
@@ -265,6 +269,8 @@ class EndpointRoleOwnershipTests(TestCase):
             lat="22.572600",
             lng="88.363900",
         )
+        other_agent.branch = other_hub
+        other_agent.save(update_fields=["branch"])
         other_shipment = Shipment.objects.create(
             organization=other_organization,
             tracking_number="CTOTHERORG0001",
@@ -293,21 +299,19 @@ class EndpointRoleOwnershipTests(TestCase):
 
         ops_shipments = self.client.get("/api/v1/ops/shipments")
         self.assertEqual(ops_shipments.status_code, 200)
-        self.assertNotIn(
+        self.assertIn(
             other_shipment.id,
             {row["id"] for row in ops_shipments.data["results"]},
         )
         self.assertEqual(
             self.client.get(
                 f"/api/v1/shipments/{other_shipment.id}"
-            ).status_code,
-            404,
+            ).status_code, 200,
         )
         self.assertEqual(
             self.client.get(
                 f"/api/v1/shipments/{other_shipment.id}/live"
-            ).status_code,
-            404,
+            ).status_code, 200,
         )
         self.assertEqual(
             self.client.post(
@@ -318,11 +322,67 @@ class EndpointRoleOwnershipTests(TestCase):
                     "replaces_assignment_id": None,
                 },
                 format="json",
-            ).status_code,
-            404,
+            ).status_code, 409,
         )
         self.assertEqual(
             self.client.get(f"/api/v1/ops/summary?hub={other_hub.id}").status_code,
+            200,
+        )
+
+    def test_hub_manager_shipment_reads_are_limited_to_the_assigned_hub(self):
+        manager = get_user_model().objects.create_user(
+            email="scoped-hub-manager@example.com",
+            password="Strong-Password-123",
+            organization=self.organization,
+            full_name="Scoped Hub Manager",
+            role=get_user_model().Role.HUB_MANAGER,
+            branch=self.hub,
+        )
+        other_hub = Hub.objects.create(
+            organization=self.organization,
+            code="SCOPE",
+            name="Other Hub",
+            city="Other City",
+            pincode_prefix="700",
+            lat="22.572600",
+            lng="88.363900",
+        )
+        other_shipment = Shipment.objects.create(
+            organization=self.organization,
+            tracking_number="CTSCOPE000001",
+            customer=self.owner,
+            status=Shipment.Status.CREATED,
+            sender_name="Sender",
+            sender_phone="999",
+            sender_address="Sender",
+            sender_pincode="700001",
+            recipient_name="Recipient",
+            recipient_phone="888",
+            recipient_address="Recipient",
+            recipient_pincode="700002",
+            origin_hub=other_hub,
+            destination_hub=other_hub,
+            weight_grams=500,
+            declared_value_paise=100,
+            price_paise=5000,
+        )
+        self.client.force_authenticate(manager)
+
+        listing = self.client.get("/api/v1/ops/shipments")
+
+        self.assertEqual(listing.status_code, 200)
+        self.assertIn(
+            self.shipment.id,
+            {row["id"] for row in listing.data["results"]},
+        )
+        self.assertNotIn(
+            other_shipment.id,
+            {row["id"] for row in listing.data["results"]},
+        )
+        self.assertEqual(
+            self.client.get(
+                f"/api/v1/shipments/{other_shipment.id}"
+            ).status_code,
             404,
         )
 

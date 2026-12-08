@@ -47,7 +47,6 @@ def idempotent_request(*, user, key, request_hash, work):
         existing = (
             IdempotencyKey.objects.select_for_update()
             .filter(
-                organization_id=user.organization_id,
                 user=user,
                 key=key,
             )
@@ -67,7 +66,7 @@ def idempotent_request(*, user, key, request_hash, work):
         try:
             with transaction.atomic():
                 record = IdempotencyKey.objects.create(
-                    organization_id=user.organization_id,
+                    organization=None,
                     user=user,
                     key=key,
                     request_hash=request_hash,
@@ -78,7 +77,6 @@ def idempotent_request(*, user, key, request_hash, work):
             record = (
                 IdempotencyKey.objects.select_for_update()
                 .filter(
-                    organization_id=user.organization_id,
                     user=user,
                     key=key,
                 )

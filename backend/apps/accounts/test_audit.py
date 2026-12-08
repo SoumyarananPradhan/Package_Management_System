@@ -1,18 +1,16 @@
 from datetime import timedelta
 from unittest.mock import patch
-from urllib.parse import parse_qs, urlsplit
 
 from django.contrib.auth import get_user_model
-from django.core import mail
 from django.core.management import call_command
 from django.db import connection
-from django.test import TestCase, override_settings
+from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.accounts.audit import record_audit_event
-from apps.accounts.models import AuditEvent, Organization, OrganizationInvitation
+from apps.accounts.models import AuditEvent, Organization
 
 
 class AuditLogTests(TestCase):
@@ -26,12 +24,12 @@ class AuditLogTests(TestCase):
             name="Other Org",
             slug="other-audit-test",
         )
-        self.owner = user_model.objects.create_user(
-            email="audit-owner@example.com",
+        self.admin = user_model.objects.create_user(
+            email="audit-admin@example.com",
             password="Strong-Password-123",
             organization=self.organization,
-            full_name="Audit Owner",
-            role=user_model.Role.OWNER,
+            full_name="Audit Admin",
+            role=user_model.Role.ADMIN,
         )
         self.ops = user_model.objects.create_user(
             email="audit-ops@example.com",
@@ -40,12 +38,12 @@ class AuditLogTests(TestCase):
             full_name="Audit OPS",
             role=user_model.Role.OPS,
         )
-        self.other_owner = user_model.objects.create_user(
-            email="other-audit-owner@example.com",
+        self.other_admin = user_model.objects.create_user(
+            email="other-audit-admin@example.com",
             password="Strong-Password-123",
             organization=self.other_organization,
-            full_name="Other Owner",
-            role=user_model.Role.OWNER,
+            full_name="Other Admin",
+            role=user_model.Role.ADMIN,
         )
         self.client = APIClient()
 
@@ -59,24 +57,24 @@ class AuditLogTests(TestCase):
             target_id=kwargs.get("target_id", "42"),
         )
 
-    def test_owner_reads_only_organization_events_with_filters_and_pagination(self):
+    def test_admin_reads_company_events_with_filters_and_pagination(self):
         matching = self.event(actor=self.ops, action="shipment.assigned")
         for index in range(22):
             self.event(
-                actor=self.owner,
+                actor=self.admin,
                 action="shipment.cancelled" if index == 0 else "ops.test",
                 target_id=index + 100,
                 request_id=f"request-{index}",
             )
         self.event(
             organization=self.other_organization,
-            actor=self.other_owner,
+            actor=self.other_admin,
             action="shipment.assigned",
         )
-        self.client.force_authenticate(self.owner)
+        self.client.force_authenticate(self.admin)
 
         response = self.client.get(
-            "/api/v1/org/audit-events",
+            "/api/v1/admin/audit-events",
             {
                 "action": "shipment.assigned",
                 "actor_id": self.ops.id,
@@ -88,45 +86,42 @@ class AuditLogTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["count"], 1)
         self.assertEqual(response.data["results"][0]["id"], matching.id)
-        self.assertEqual(
-            response.data["results"][0]["organization_id"],
-            self.organization.id,
-        )
+        self.assertNotIn("organization_id", response.data["results"][0])
         serialized = str(response.data)
         self.assertNotIn(self.ops.email, serialized)
         self.assertNotIn(self.ops.phone, serialized)
 
         paginated = self.client.get(
-            "/api/v1/org/audit-events",
+            "/api/v1/admin/audit-events",
             {"page_size": 10},
         )
-        self.assertEqual(paginated.data["count"], 23)
+        self.assertEqual(paginated.data["count"], 24)
         self.assertEqual(len(paginated.data["results"]), 10)
         self.assertIsNotNone(paginated.data["next"])
 
-    def test_only_owners_can_read_audit_events(self):
+    def test_only_admins_can_read_audit_events(self):
         self.client.force_authenticate(self.ops)
 
-        response = self.client.get("/api/v1/org/audit-events")
+        response = self.client.get("/api/v1/admin/audit-events")
 
         self.assertEqual(response.status_code, 403)
 
     def test_audit_list_query_count_does_not_grow_with_rows(self):
-        self.event(actor=self.owner)
-        self.client.force_authenticate(self.owner)
+        self.event(actor=self.admin)
+        self.client.force_authenticate(self.admin)
         with CaptureQueriesContext(connection) as one_queries:
-            one_response = self.client.get("/api/v1/org/audit-events")
+            one_response = self.client.get("/api/v1/admin/audit-events")
         self.assertEqual(one_response.status_code, 200)
 
         for index in range(15):
-            self.event(actor=self.owner, request_id=f"more-{index}")
+            self.event(actor=self.admin, request_id=f"more-{index}")
         with CaptureQueriesContext(connection) as many_queries:
-            many_response = self.client.get("/api/v1/org/audit-events")
+            many_response = self.client.get("/api/v1/admin/audit-events")
         self.assertEqual(many_response.status_code, 200)
         self.assertLessEqual(len(many_queries), len(one_queries) + 1)
 
     def test_event_cannot_be_updated_or_deleted_through_application_queryset(self):
-        event = self.event(actor=self.owner)
+        event = self.event(actor=self.admin)
 
         event.action = "changed"
         with self.assertRaises(RuntimeError):
@@ -146,8 +141,8 @@ class AuditLogTests(TestCase):
             "django.utils.timezone.now",
             return_value=timezone.now() - timedelta(days=366),
         ):
-            old_event = self.event(actor=self.owner, request_id="old")
-        recent_event = self.event(actor=self.owner, request_id="recent")
+            old_event = self.event(actor=self.admin, request_id="old")
+            recent_event = self.event(actor=self.admin, request_id="recent")
         output = []
 
         call_command(
@@ -172,78 +167,24 @@ class AuditLogTests(TestCase):
 
         event = AuditEvent.objects.get(action="auth.login.failed")
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(event.organization_id, self.organization.id)
+        self.assertIsNone(event.organization_id)
         self.assertIsNone(event.actor_id)
         self.assertEqual(event.target_id, "")
         self.assertNotIn("not-registered@example.com", str(event.__dict__))
         self.assertEqual(response["X-Request-ID"], event.request_id)
 
-    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
-    def test_role_change_and_invitation_acceptance_are_audited(self):
-        self.client.force_authenticate(self.owner)
+    def test_staff_role_change_is_audited(self):
+        self.client.force_authenticate(self.admin)
         role_response = self.client.patch(
-            f"/api/v1/org/members/{self.ops.id}/role",
-            {"role": "AGENT"},
+            f"/api/v1/admin/staff/{self.ops.id}",
+            {"role": "FINANCE", "branch": None},
             format="json",
         )
         self.assertEqual(role_response.status_code, 200)
         self.assertTrue(
             AuditEvent.objects.filter(
-                organization=self.organization,
-                actor=self.owner,
-                action="account.role_changed",
+                actor=self.admin,
+                action="account.branch_role_changed",
                 target_id=str(self.ops.id),
             ).exists()
         )
-
-        invite_response = self.client.post(
-            "/api/v1/org/invitations",
-            {"email": "new-agent@example.com", "role": "AGENT"},
-            format="json",
-        )
-        self.assertEqual(invite_response.status_code, 201)
-        self.assertNotIn("token", invite_response.data)
-        invitation = OrganizationInvitation.objects.get(
-            pk=invite_response.data["id"],
-        )
-        acceptance_url = mail.outbox[-1].body.split()[-1]
-        raw_token = parse_qs(urlsplit(acceptance_url).query)["token"][0]
-        self.assertNotEqual(invitation.token_hash, raw_token)
-        self.assertEqual(len(invitation.token_hash), 64)
-
-        accept_response = self.client.post(
-            "/api/v1/auth/invitations/accept",
-            {
-                "token": raw_token,
-                "full_name": "Invited Agent",
-                "password": "Strong-Password-123",
-            },
-            format="json",
-        )
-        self.assertEqual(accept_response.status_code, 201)
-        invited = get_user_model().objects.get(email="new-agent@example.com")
-        self.assertEqual(invited.organization_id, self.organization.id)
-        self.assertEqual(invited.role, get_user_model().Role.AGENT)
-        self.assertTrue(
-            AuditEvent.objects.filter(
-                action="invitation.created",
-                organization=self.organization,
-            ).exists()
-        )
-        self.assertTrue(
-            AuditEvent.objects.filter(
-                action="invitation.accepted",
-                organization=self.organization,
-                actor=invited,
-            ).exists()
-        )
-        replay = self.client.post(
-            "/api/v1/auth/invitations/accept",
-            {
-                "token": raw_token,
-                "full_name": "Invited Agent",
-                "password": "Strong-Password-123",
-            },
-            format="json",
-        )
-        self.assertEqual(replay.status_code, 404)

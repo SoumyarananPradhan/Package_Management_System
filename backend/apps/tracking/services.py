@@ -1,12 +1,13 @@
 from datetime import timedelta
 
-from django.db import transaction
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import IntegrityError, transaction
 from django.utils import timezone
-from rest_framework.exceptions import APIException
+from rest_framework.exceptions import APIException, ValidationError
 
 from apps.shipments.models import Assignment, Shipment
 
-from .models import LocationPing
+from .models import Branch, LocationPing
 
 
 class LocationConflict(APIException):
@@ -16,11 +17,28 @@ class LocationConflict(APIException):
 
 
 @transaction.atomic
+def save_branch(*, data, branch=None):
+    branch = branch or Branch(organization=None)
+    for field, value in data.items():
+        setattr(branch, field, value)
+    branch.organization = None
+    try:
+        branch.full_clean()
+        branch.save()
+    except DjangoValidationError as exc:
+        raise ValidationError(exc.message_dict) from exc
+    except IntegrityError as exc:
+        raise ValidationError(
+            {"code": "Branch code or hub serviceability prefix is already used."}
+        ) from exc
+    return branch
+
+
+@transaction.atomic
 def create_location_ping(*, agent, lat, lng):
     eligible_shipments = list(
         Shipment.objects.select_for_update()
         .filter(
-            organization_id=agent.organization_id,
             status=Shipment.Status.OUT_FOR_DELIVERY,
             assignments__agent=agent,
             assignments__kind=Assignment.Kind.DELIVERY,
@@ -33,7 +51,7 @@ def create_location_ping(*, agent, lat, lng):
         raise LocationConflict()
 
     ping = LocationPing.objects.create(
-        organization_id=agent.organization_id,
+        organization=None,
         agent=agent,
         lat=lat,
         lng=lng,

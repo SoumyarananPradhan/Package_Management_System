@@ -1,7 +1,7 @@
 from django.contrib.auth import login, logout
 from django.middleware.csrf import get_token
 from drf_spectacular.utils import OpenApiResponse, extend_schema
-from rest_framework import serializers, status
+from rest_framework import status
 from rest_framework.generics import GenericAPIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -9,34 +9,21 @@ from rest_framework.views import APIView
 
 from .audit import record_audit_event
 from .csrf import EnforceCSRFMixin
-from .models import User
-from .permissions import IsOwner
-from .selectors import (
-    audit_events_for_organization,
-    organization_by_slug,
-    user_by_email_for_organization,
-)
+from .models import CompanySettings
+from .permissions import IsAdmin
+from .selectors import audit_events, staff_users, user_by_email
 from .serializers import (
-    AcceptInvitationSerializer,
     AuditEventSerializer,
     AuditFilterSerializer,
+    CompanySettingsSerializer,
     CSRFResponseSerializer,
     EmptySerializer,
     LoginSerializer,
-    OrganizationInvitationSerializer,
-    RegisterOrganizationSerializer,
     RegisterSerializer,
-    RoleChangeSerializer,
+    StaffAssignmentSerializer,
     UserSerializer,
 )
-from .services import (
-    accept_invitation,
-    change_member_role,
-    invite_member,
-    login_user,
-    register_customer,
-    register_organization,
-)
+from .services import assign_staff_role, login_user, register_customer
 from .throttles import LoginThrottle, RegisterThrottle
 
 
@@ -62,37 +49,9 @@ class RegisterView(EnforceCSRFMixin, APIView):
     def post(self, request):
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        try:
-            user = register_customer(**serializer.validated_data)
-        except ValueError as exc:
-            raise serializers.ValidationError(
-                {"organization_slug": [str(exc)]}
-            ) from exc
+        user = register_customer(**serializer.validated_data)
         login(request, user)
         return Response(UserSerializer(user).data, status=status.HTTP_201_CREATED)
-
-
-class RegisterOrganizationView(EnforceCSRFMixin, APIView):
-    authentication_classes = ()
-    permission_classes = (AllowAny,)
-    throttle_classes = (RegisterThrottle,)
-
-    @extend_schema(
-        request=RegisterOrganizationSerializer,
-        responses={201: UserSerializer},
-    )
-    def post(self, request):
-        serializer = RegisterOrganizationSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        owner = register_organization(
-            **serializer.validated_data,
-            request_id=request.audit_request_id,
-        )
-        login(request, owner)
-        return Response(
-            UserSerializer(owner).data,
-            status=status.HTTP_201_CREATED,
-        )
 
 
 class LoginView(EnforceCSRFMixin, APIView):
@@ -109,17 +68,9 @@ class LoginView(EnforceCSRFMixin, APIView):
         serializer.is_valid(raise_exception=True)
         user = login_user(request=request, **serializer.validated_data)
         if user is None:
-            organization = organization_by_slug(
-                serializer.validated_data["organization_slug"],
-            )
-            account = None
-            if organization is not None:
-                account = user_by_email_for_organization(
-                    organization_id=organization.id,
-                    email=serializer.validated_data["email"],
-                )
+            account = user_by_email(serializer.validated_data["email"])
             record_audit_event(
-                organization=organization,
+                organization=None,
                 actor=None,
                 action="auth.login.failed",
                 target_type="user" if account is not None else "",
@@ -137,7 +88,7 @@ class LoginView(EnforceCSRFMixin, APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         record_audit_event(
-            organization=user.organization,
+            organization=None,
             actor=user,
             action="auth.login.succeeded",
             target_type="user",
@@ -166,67 +117,64 @@ class MeView(APIView):
         return Response(UserSerializer(request.user).data)
 
 
-class OrganizationInvitationView(APIView):
-    permission_classes = (IsAuthenticated, IsOwner)
+class CompanySettingsView(GenericAPIView):
+    permission_classes = (IsAuthenticated, IsAdmin)
+    serializer_class = CompanySettingsSerializer
+
+    @extend_schema(responses=CompanySettingsSerializer)
+    def get(self, request):
+        return Response(self.get_serializer(CompanySettings.get_solo()).data)
 
     @extend_schema(
-        request=OrganizationInvitationSerializer,
-        responses={201: OpenApiResponse(description="Invitation sent.")},
+        request=CompanySettingsSerializer,
+        responses=CompanySettingsSerializer,
     )
-    def post(self, request):
-        serializer = OrganizationInvitationSerializer(data=request.data)
+    def patch(self, request):
+        settings = CompanySettings.get_solo()
+        serializer = self.get_serializer(
+            settings,
+            data=request.data,
+            partial=True,
+        )
         serializer.is_valid(raise_exception=True)
-        invitation = invite_member(
-            inviter=request.user,
-            accept_url=request.build_absolute_uri("/accept-invitation"),
-            request_id=request.audit_request_id,
-            **serializer.validated_data,
-        )
-        return Response(
-            {
-                "id": invitation.id,
-                "role": invitation.role,
-                "expires_at": invitation.expires_at,
-            },
-            status=status.HTTP_201_CREATED,
-        )
+        serializer.save()
+        return Response(serializer.data)
 
 
-class AcceptInvitationView(EnforceCSRFMixin, APIView):
-    authentication_classes = ()
-    permission_classes = (AllowAny,)
-    throttle_classes = (RegisterThrottle,)
+class StaffListView(GenericAPIView):
+    permission_classes = (IsAuthenticated, IsAdmin)
+    serializer_class = UserSerializer
 
-    @extend_schema(request=AcceptInvitationSerializer, responses={201: UserSerializer})
-    def post(self, request):
-        serializer = AcceptInvitationSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        user = accept_invitation(
-            **serializer.validated_data,
-            request_id=request.audit_request_id,
-        )
-        login(request, user)
-        return Response(UserSerializer(user).data, status=status.HTTP_201_CREATED)
+    def get(self, request):
+        staff = staff_users()
+        page = self.paginate_queryset(staff)
+        if page is not None:
+            return self.get_paginated_response(
+                self.get_serializer(page, many=True).data,
+            )
+        return Response(self.get_serializer(staff, many=True).data)
 
 
-class MemberRoleView(APIView):
-    permission_classes = (IsAuthenticated, IsOwner)
+class StaffAssignmentView(GenericAPIView):
+    permission_classes = (IsAuthenticated, IsAdmin)
+    serializer_class = StaffAssignmentSerializer
 
-    @extend_schema(request=RoleChangeSerializer, responses=UserSerializer)
+    @extend_schema(request=StaffAssignmentSerializer, responses=UserSerializer)
     def patch(self, request, member_id):
-        serializer = RoleChangeSerializer(data=request.data)
+        serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        member = change_member_role(
-            owner=request.user,
+        member = assign_staff_role(
+            actor=request.user,
             member_id=member_id,
             role=serializer.validated_data["role"],
+            branch=serializer.validated_data["branch"],
             request_id=request.audit_request_id,
         )
         return Response(UserSerializer(member).data)
 
 
 class AuditEventListView(GenericAPIView):
-    permission_classes = (IsAuthenticated, IsOwner)
+    permission_classes = (IsAuthenticated, IsAdmin)
     serializer_class = AuditEventSerializer
 
     @extend_schema(
@@ -236,9 +184,7 @@ class AuditEventListView(GenericAPIView):
     def get(self, request):
         filters = AuditFilterSerializer(data=request.query_params)
         filters.is_valid(raise_exception=True)
-        queryset = audit_events_for_organization(
-            request.user.organization_id,
-        )
+        queryset = audit_events()
         values = filters.validated_data
         if "action" in values:
             queryset = queryset.filter(action=values["action"])

@@ -15,8 +15,16 @@ class SeedDemoTests(TestCase):
         call_command("seed_demo")
         call_command("seed_demo")
 
-        self.assertEqual(Hub.objects.count(), 3)
-        self.assertEqual(AgentProfile.objects.count(), 6)
+        self.assertEqual(Hub.objects.count(), 5)
+        self.assertEqual(
+            Hub.objects.filter(branch_type=Hub.Type.HUB).count(),
+            2,
+        )
+        self.assertEqual(
+            Hub.objects.filter(branch_type=Hub.Type.SERVICE_POINT).count(),
+            3,
+        )
+        self.assertEqual(AgentProfile.objects.count(), 2)
         self.assertEqual(
             User.objects.filter(role=User.Role.CUSTOMER).count(),
             2,
@@ -24,6 +32,26 @@ class SeedDemoTests(TestCase):
         self.assertEqual(
             User.objects.filter(role=User.Role.OPS).count(),
             1,
+        )
+        self.assertEqual(
+            User.objects.filter(role=User.Role.ADMIN).count(),
+            1,
+        )
+        self.assertEqual(
+            User.objects.filter(role=User.Role.HUB_MANAGER).count(),
+            1,
+        )
+        self.assertEqual(
+            User.objects.filter(role=User.Role.COUNTER_STAFF).count(),
+            3,
+        )
+        self.assertEqual(
+            User.objects.filter(role=User.Role.FINANCE).count(),
+            1,
+        )
+        self.assertEqual(
+            User.objects.filter(role=User.Role.AGENT).count(),
+            2,
         )
         customer = User.objects.get(email="customer-1@courier.test")
         shipments = Shipment.objects.filter(customer=customer)
@@ -39,13 +67,19 @@ class SeedDemoTests(TestCase):
             )
 
         demo_users = User.objects.filter(email__in=[
+            "admin@courier.test",
             "ops@courier.test",
-            "hyd-agent-1@courier.test",
-            "blr-agent-1@courier.test",
+            "hub-manager@courier.test",
+            "finance@courier.test",
+            "hyd-01-counter@courier.test",
+            "hyd-02-counter@courier.test",
+            "blr-01-counter@courier.test",
+            "hyd-agent@courier.test",
+            "blr-agent@courier.test",
             "customer-1@courier.test",
             "customer-2@courier.test",
         ])
-        self.assertEqual(demo_users.count(), 5)
+        self.assertEqual(demo_users.count(), 11)
         self.assertFalse(demo_users.filter(is_staff=True).exists())
         self.assertFalse(demo_users.filter(is_superuser=True).exists())
         self.assertFalse(User.objects.filter(is_superuser=True).exists())

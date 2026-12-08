@@ -11,7 +11,9 @@ from rest_framework.response import Response
 from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.views import APIView
 
+from apps.accounts.models import User
 from apps.accounts.permissions import IsCustomer
+
 from .core_serializers import (
     AssignmentResponseSerializer,
     AssignmentSerializer,
@@ -26,19 +28,18 @@ from .core_serializers import (
 )
 from .filters import OpsShipmentFilter, ShipmentFilter
 from .idempotency import canonical_request_hash, idempotent_request
-from .models import Assignment, Shipment
+from .models import Shipment
 from .public_tracking import TRACKING_NUMBER_RE, PublicTrackingSerializer
 from .selectors import (
     active_assignments_for_agent,
-    agent_profiles_for_organization,
-    hub_exists_in_organization,
+    agent_profiles_for_user,
+    branch_exists_for_user,
     latest_location_ping_for_shipment,
-    live_shipment_for_organization,
-    ops_shipments_for_organization,
+    live_shipment_for_user,
     ops_summary_for,
     public_shipment_by_tracking_number,
     shipment_detail_for_user,
-    shipment_for_organization,
+    shipment_for_user,
     shipment_queryset_for,
 )
 from .serializers import (
@@ -62,6 +63,8 @@ class QuoteView(APIView):
         responses={200: QuoteResponseSerializer},
     )
     def post(self, request):
+        if request.user.role == User.Role.FINANCE:
+            raise PermissionDenied("Finance cannot request shipment quotes.")
         serializer = QuoteSerializer(
             data=request.data,
             context={"request": request},
@@ -90,7 +93,14 @@ class ShipmentListView(GenericAPIView):
     serializer_class = ShipmentSerializer
     @extend_schema(responses=ShipmentSerializer(many=True))
     def get(self, request):
-        if request.user.role not in ("CUSTOMER", "OPS", "OWNER"):
+        if request.user.role not in (
+            User.Role.CUSTOMER,
+            User.Role.ADMIN,
+            User.Role.OPS,
+            User.Role.HUB_MANAGER,
+            User.Role.AGENT,
+            User.Role.FINANCE,
+        ):
             raise PermissionDenied(
                 "Only customers and operations may list shipments."
             )
@@ -206,8 +216,8 @@ class ShipmentTransitionView(APIView):
                     "code": result["code"],
                     "otp_failed_tries": result.get("otp_failed_tries"),
                 }
-            shipment = shipment_for_organization(
-                organization_id=request.user.organization_id,
+            shipment = shipment_for_user(
+                user=request.user,
                 shipment_id=shipment_id,
             )
             if shipment is None:
@@ -285,7 +295,11 @@ class OpsBulkAssignmentView(APIView):
         responses={200: BulkAssignmentResponseSerializer},
     )
     def post(self, request):
-        if request.user.role not in ("OPS", "OWNER"):
+        if request.user.role not in (
+            User.Role.ADMIN,
+            User.Role.OPS,
+            User.Role.HUB_MANAGER,
+        ):
             raise PermissionDenied("Only operations users may assign shipments.")
         idempotency_key = request.headers.get("Idempotency-Key")
         if not idempotency_key:
@@ -326,7 +340,6 @@ class AgentTasksView(APIView):
         if request.user.role != "AGENT":
             raise PermissionDenied("Only agents may view tasks.")
         assignments = active_assignments_for_agent(
-            organization_id=request.user.organization_id,
             agent_id=request.user.id,
         )
         task_assignments = list(assignments)
@@ -353,11 +366,18 @@ class OpsShipmentsView(GenericAPIView):
 
     @extend_schema(responses=ShipmentSerializer(many=True))
     def get(self, request):
-        if request.user.role not in ("OPS", "OWNER"):
+        if request.user.role not in (
+            User.Role.ADMIN,
+            User.Role.OPS,
+            User.Role.HUB_MANAGER,
+            User.Role.FINANCE,
+        ):
             raise PermissionDenied("Only operations users may view this.")
-        queryset = ops_shipments_for_organization(
-            request.user.organization_id,
-        )
+        queryset = shipment_queryset_for(request.user).select_related(
+            "customer",
+            "origin_hub",
+            "destination_hub",
+        ).prefetch_related("tracking_events", "assignments")
         for backend in list(self.filter_backends):
             queryset = backend().filter_queryset(request, queryset, self)
         page = self.paginate_queryset(queryset)
@@ -381,11 +401,13 @@ class OpsShipmentsView(GenericAPIView):
 class OpsAgentsView(APIView):
     @extend_schema(responses={200: OpsAgentSerializer(many=True)})
     def get(self, request):
-        if request.user.role not in ("OPS", "OWNER"):
+        if request.user.role not in (
+            User.Role.ADMIN,
+            User.Role.OPS,
+            User.Role.HUB_MANAGER,
+        ):
             raise PermissionDenied("Only operations users may view agents.")
-        profiles = agent_profiles_for_organization(
-            request.user.organization_id,
-        )
+        profiles = agent_profiles_for_user(request.user)
         return Response(
             [
                 {
@@ -421,19 +443,18 @@ class OpsSummaryView(APIView):
         responses={200: OpsSummarySerializer},
     )
     def get(self, request):
-        if request.user.role not in ("OPS", "OWNER"):
+        if request.user.role not in (User.Role.ADMIN, User.Role.OPS):
             raise PermissionDenied("Only operations users may view summary.")
         query_serializer = OpsSummaryQuerySerializer(data=request.query_params)
         query_serializer.is_valid(raise_exception=True)
         hub_id = query_serializer.validated_data.get("hub")
-        if hub_id is not None and not hub_exists_in_organization(
-            organization_id=request.user.organization_id,
-            hub_id=hub_id,
+        if hub_id is not None and not branch_exists_for_user(
+            user=request.user,
+            branch_id=hub_id,
         ):
             raise Http404
         return Response(
             ops_summary_for(
-                organization_id=request.user.organization_id,
                 hub_id=hub_id,
             )
         )
@@ -469,22 +490,15 @@ class PublicTrackingView(APIView):
 class ShipmentLiveView(APIView):
     @extend_schema(responses={200: ShipmentLiveSerializer})
     def get(self, request, shipment_id):
-        shipment = live_shipment_for_organization(
-            organization_id=request.user.organization_id,
+        shipment = live_shipment_for_user(
+            user=request.user,
             shipment_id=shipment_id,
         )
         if shipment is None:
             raise Http404
-        visible = (
-            request.user.role in ("OPS", "OWNER")
-            or shipment.customer_id == request.user.id
-        )
-        if not visible:
-            raise Http404
         if shipment.status != Shipment.Status.OUT_FOR_DELIVERY:
             return Response({"location": None, "stale": None})
         ping = latest_location_ping_for_shipment(
-            organization_id=request.user.organization_id,
             shipment_id=shipment.id,
             after=shipment.out_for_delivery_at,
         )

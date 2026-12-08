@@ -6,6 +6,9 @@ if [ "$#" -gt 0 ]; then
 fi
 
 python /app/backend/manage.py migrate --noinput
+if [ "${SEED_DEMO:-false}" = "true" ]; then
+  python /app/backend/manage.py seed_demo
+fi
 python /app/backend/manage.py prune_location_pings
 exec gunicorn config.wsgi:application \
   --chdir /app/backend \

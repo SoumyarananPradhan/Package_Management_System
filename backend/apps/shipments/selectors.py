@@ -1,21 +1,15 @@
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from django.db.models import (
-    Count,
-    DateTimeField,
-    F,
-    OuterRef,
-    Q,
-    Subquery,
-    Window,
-)
+from django.db.models import Count, DateTimeField, F, OuterRef, Q, Subquery, Window
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.shipments.models import Assignment, Shipment
-from apps.tracking.models import AgentProfile, Hub, LocationPing, TrackingEvent
+from apps.tracking.models import AgentProfile, Branch, LocationPing, TrackingEvent
+from apps.tracking.selectors import branches_for_user
+
+from .models import Assignment, Shipment
 
 KOLKATA = ZoneInfo("Asia/Kolkata")
 STALE_SHIPMENT_LIMIT = 20
@@ -27,25 +21,29 @@ TERMINAL_STATUSES = (
 
 
 def shipment_queryset_for(user):
-    queryset = Shipment.objects.filter(organization_id=user.organization_id)
-    if user.role in (User.Role.OPS, User.Role.OWNER):
+    queryset = Shipment.objects.all()
+    if user.role in (User.Role.ADMIN, User.Role.OPS, User.Role.FINANCE):
         return queryset
-    return queryset.filter(customer=user)
-
-
-def shipment_visible_queryset_for(user):
-    queryset = Shipment.objects.filter(organization_id=user.organization_id)
-    if user.role in (User.Role.OPS, User.Role.OWNER):
-        return queryset
+    if user.role == User.Role.HUB_MANAGER and user.branch_id is not None:
+        hubs = branches_for_user(user).filter(
+            branch_type=Branch.Type.HUB,
+        ).values("pk")
+        return queryset.filter(
+            Q(origin_hub_id__in=hubs)
+            | Q(destination_hub_id__in=hubs)
+        )
     if user.role == User.Role.CUSTOMER:
         return queryset.filter(customer=user)
     if user.role == User.Role.AGENT:
         return queryset.filter(
             assignments__agent=user,
-            assignments__status="ACTIVE",
-            assignments__organization_id=user.organization_id,
+            assignments__status=Assignment.Status.ACTIVE,
         ).distinct()
     return Shipment.objects.none()
+
+
+def shipment_visible_queryset_for(user):
+    return shipment_queryset_for(user)
 
 
 def shipment_detail_for_user(*, user, shipment_id: int):
@@ -58,22 +56,19 @@ def shipment_detail_for_user(*, user, shipment_id: int):
     )
 
 
-def shipment_for_organization(*, organization_id: int, shipment_id: int):
+def shipment_for_user(*, user, shipment_id: int):
     return (
-        Shipment.objects.filter(
-            organization_id=organization_id,
-            pk=shipment_id,
-        )
+        shipment_queryset_for(user)
         .select_related("customer", "origin_hub", "destination_hub")
         .prefetch_related("assignments")
+        .filter(pk=shipment_id)
         .first()
     )
 
 
-def active_assignments_for_agent(*, organization_id: int, agent_id: int):
+def active_assignments_for_agent(*, agent_id: int):
     return (
         Assignment.objects.filter(
-            organization_id=organization_id,
             agent_id=agent_id,
             status=Assignment.Status.ACTIVE,
         )
@@ -90,27 +85,32 @@ def active_assignments_for_agent(*, organization_id: int, agent_id: int):
     )
 
 
-def ops_shipments_for_organization(organization_id: int):
+def shipments_for_user(user):
     return (
-        Shipment.objects.filter(organization_id=organization_id)
+        shipment_queryset_for(user)
         .select_related("customer", "origin_hub", "destination_hub")
         .prefetch_related("tracking_events", "assignments")
     )
 
 
-def agent_profiles_for_organization(organization_id: int):
-    return (
-        AgentProfile.objects.filter(organization_id=organization_id)
-        .select_related("user", "hub")
-        .order_by("hub__code", "user__email")
-    )
+def agent_profiles_for_user(user):
+    profiles = AgentProfile.objects.select_related("user", "hub")
+    if user.role in (User.Role.ADMIN, User.Role.OPS):
+        return profiles.order_by("hub__code", "user__email")
+    if user.role == User.Role.HUB_MANAGER and user.branch_id is not None:
+        hubs = branches_for_user(user).filter(
+            branch_type=Branch.Type.HUB,
+        ).values("pk")
+        profiles = profiles.filter(hub_id__in=hubs)
+    else:
+        return profiles.none()
+    return profiles.order_by("hub__code", "user__email")
 
 
-def hub_exists_in_organization(*, organization_id: int, hub_id: int) -> bool:
-    return Hub.objects.filter(
-        organization_id=organization_id,
-        pk=hub_id,
-    ).exists()
+def branch_exists_for_user(*, user, branch_id: int) -> bool:
+    from apps.tracking.selectors import branches_for_user
+
+    return branches_for_user(user).filter(pk=branch_id).exists()
 
 
 def public_shipment_by_tracking_number(tracking_number: str):
@@ -122,27 +122,25 @@ def public_shipment_by_tracking_number(tracking_number: str):
     )
 
 
-def live_shipment_for_organization(*, organization_id: int, shipment_id: int):
+def live_shipment_for_user(*, user, shipment_id: int):
+    if user.role not in (
+        User.Role.ADMIN,
+        User.Role.OPS,
+        User.Role.HUB_MANAGER,
+        User.Role.CUSTOMER,
+    ):
+        return None
     return (
-        Shipment.objects.filter(
-            organization_id=organization_id,
-            pk=shipment_id,
-        )
+        shipment_visible_queryset_for(user)
         .select_related("customer", "origin_hub", "destination_hub")
+        .filter(pk=shipment_id)
         .first()
     )
 
 
-def latest_location_ping_for_shipment(
-    *,
-    organization_id: int,
-    shipment_id: int,
-    after,
-):
+def latest_location_ping_for_shipment(*, shipment_id: int, after):
     return (
         LocationPing.objects.filter(
-            organization_id=organization_id,
-            agent__assignments__organization_id=organization_id,
             agent__assignments__shipment_id=shipment_id,
             agent__assignments__kind=Assignment.Kind.DELIVERY,
             agent__assignments__status=Assignment.Status.ACTIVE,
@@ -153,19 +151,15 @@ def latest_location_ping_for_shipment(
     )
 
 
-def hub_for_pincode(pincode: str, organization_id: int):
-    return Hub.objects.filter(
-        organization_id=organization_id,
+def hub_for_pincode(pincode: str):
+    return Branch.objects.filter(
+        branch_type=Branch.Type.HUB,
+        is_active=True,
         pincode_prefix=pincode[:3],
     ).first()
 
 
-def ops_summary_for(
-    *,
-    organization_id: int,
-    hub_id: int | None = None,
-    now=None,
-) -> dict:
+def ops_summary_for(*, hub_id: int | None = None, now=None) -> dict:
     now = now or timezone.now()
     local_today = now.astimezone(KOLKATA).date()
     today_start = datetime.combine(local_today, time.min, tzinfo=KOLKATA)
@@ -173,6 +167,11 @@ def ops_summary_for(
     start_7_days = today_start - timedelta(days=6)
     start_30_days = today_start - timedelta(days=29)
 
+    shipments = Shipment.objects.all()
+    if hub_id is not None:
+        shipments = shipments.filter(
+            Q(origin_hub_id=hub_id) | Q(destination_hub_id=hub_id)
+        )
     status_counts = {
         f"status_{status.lower()}": Count(
             "pk",
@@ -181,9 +180,7 @@ def ops_summary_for(
         )
         for status in Shipment.Status.values
     }
-    shipment_totals = Shipment.objects.filter(
-        organization_id=organization_id,
-    ).aggregate(
+    shipment_totals = shipments.aggregate(
         total=Count("pk", distinct=True),
         active_assignments=Count(
             "assignments__pk",
@@ -196,15 +193,16 @@ def ops_summary_for(
         for status in Shipment.Status.values
     }
 
-    outcome_counts = TrackingEvent.objects.filter(
-        organization_id=organization_id,
+    outcome_events = TrackingEvent.objects.filter(
+        shipment_id__in=shipments.values("pk"),
         to_status__in=(
             Shipment.Status.DELIVERED,
             Shipment.Status.DELIVERY_FAILED,
         ),
         created_at__gte=start_30_days,
         created_at__lt=tomorrow_start,
-    ).aggregate(
+    )
+    outcome_counts = outcome_events.aggregate(
         delivered_today=Count(
             "shipment_id",
             distinct=True,
@@ -250,9 +248,7 @@ def ops_summary_for(
         ),
     )
 
-    agents = AgentProfile.objects.filter(
-        organization_id=organization_id,
-    ).select_related("user", "hub")
+    agents = AgentProfile.objects.select_related("user", "hub")
     if hub_id is not None:
         agents = agents.filter(hub_id=hub_id)
     agents = agents.annotate(
@@ -290,16 +286,12 @@ def ops_summary_for(
     ]
 
     latest_event_at = (
-        TrackingEvent.objects.filter(
-            organization_id=organization_id,
-            shipment_id=OuterRef("pk"),
-        )
+        TrackingEvent.objects.filter(shipment_id=OuterRef("pk"))
         .order_by("-created_at", "-pk")
         .values("created_at")[:1]
     )
     stale_rows = list(
-        Shipment.objects.filter(
-            organization_id=organization_id,
+        shipments.filter(
             status__in=[
                 status
                 for status in Shipment.Status.values
@@ -332,11 +324,7 @@ def ops_summary_for(
     )
     stale_count = stale_rows[0]["stale_total"] if stale_rows else 0
     stale_shipments = [
-        {
-            key: value
-            for key, value in row.items()
-            if key != "stale_total"
-        }
+        {key: value for key, value in row.items() if key != "stale_total"}
         for row in stale_rows
     ]
 

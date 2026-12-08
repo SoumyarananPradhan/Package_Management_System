@@ -53,6 +53,8 @@ class BulkAssignmentSetupMixin:
             lat="17.385000",
             lng="78.486700",
         )
+        self.agent.branch = self.hub
+        self.agent.save(update_fields=["branch"])
         AgentProfile.objects.create(
             organization=self.organization,
             user=self.agent,

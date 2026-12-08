@@ -16,18 +16,16 @@ def _safe_error(error: Exception) -> str:
     return type(error).__name__[:500]
 
 
-def claim_due_messages(*, organization_id, limit=50):
+def claim_due_messages(*, organization_id=None, limit=50):
     now = timezone.now()
     with transaction.atomic():
-        rows = list(
-            OutboxMessage.objects.select_for_update(skip_locked=True)
-            .filter(
-                organization_id=organization_id,
-                status=OutboxMessage.Status.PENDING,
-                available_at__lte=now,
-            )
-            .order_by("available_at", "id")[:limit]
+        due_messages = OutboxMessage.objects.select_for_update(skip_locked=True).filter(
+            status=OutboxMessage.Status.PENDING,
+            available_at__lte=now,
         )
+        if organization_id is not None:
+            due_messages = due_messages.filter(organization_id=organization_id)
+        rows = list(due_messages.order_by("available_at", "id")[:limit])
         for row in rows:
             row.available_at = now + timedelta(seconds=60)
             row.save(update_fields=["available_at"])
@@ -66,7 +64,7 @@ def send_outbox_message(row):
     return otp
 
 
-def dispatch_outbox_batch(*, organization_id, limit=50):
+def dispatch_outbox_batch(*, organization_id=None, limit=50):
     claimed = claim_due_messages(
         organization_id=organization_id,
         limit=limit,
@@ -74,13 +72,13 @@ def dispatch_outbox_batch(*, organization_id, limit=50):
     sent_count = 0
     failed_count = 0
     for message_id in claimed:
-        row = OutboxMessage.objects.select_related(
+        messages = OutboxMessage.objects.select_related(
             "shipment",
             "shipment__customer",
-        ).filter(
-            pk=message_id,
-            organization_id=organization_id,
-        ).first()
+        ).filter(pk=message_id)
+        if organization_id is not None:
+            messages = messages.filter(organization_id=organization_id)
+        row = messages.first()
         if row is None:
             continue
         row.attempts += 1

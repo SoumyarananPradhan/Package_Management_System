@@ -10,7 +10,11 @@ def record_audit_event(
     target_type: str = "",
     target_id: int | str | None = None,
 ):
-    if actor is not None and actor.organization_id != organization.id:
+    if (
+        organization is not None
+        and actor is not None
+        and actor.organization_id != organization.id
+    ):
         raise ValueError("Audit actor must belong to the event organization.")
     return AuditEvent.objects.create(
         organization=organization,

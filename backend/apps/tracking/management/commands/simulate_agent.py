@@ -41,7 +41,7 @@ class Command(BaseCommand):
         for index in range(points):
             ratio = (index + 1) / points
             LocationPing.objects.create(
-                organization_id=agent.organization_id,
+                organization=None,
                 agent=agent,
                 lat=start_lat + (0.02 * ratio),
                 lng=start_lng + (0.02 * ratio),

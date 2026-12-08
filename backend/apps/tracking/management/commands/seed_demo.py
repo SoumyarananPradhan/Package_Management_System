@@ -3,7 +3,7 @@ import os
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from apps.accounts.models import Organization, User
+from apps.accounts.models import CompanySettings, User
 from apps.shipments.models import Assignment, Shipment
 from apps.shipments.services import (
     assign_shipment,
@@ -23,36 +23,62 @@ class Command(BaseCommand):
             raise CommandError("SEED_PASSWORD must be set.")
 
         with transaction.atomic():
-            self.organization, _ = Organization.objects.get_or_create(
-                slug="demo",
-                defaults={"name": "Demo Organization"},
+            company_settings = CompanySettings.get_solo()
+            company_settings.require_staff_totp = False
+            company_settings.save(update_fields=["require_staff_totp"])
+            hubs, service_points = self._seed_branches()
+            self._seed_user(
+                email="admin@courier.test",
+                password=password,
+                full_name="Demo Admin",
+                role=User.Role.ADMIN,
             )
-            hubs = self._seed_hubs()
             ops = self._seed_user(
                 email="ops@courier.test",
                 password=password,
                 full_name="Demo Operations",
                 role=User.Role.OPS,
             )
+            self._seed_user(
+                email="hub-manager@courier.test",
+                password=password,
+                full_name="Demo Hub Manager",
+                role=User.Role.HUB_MANAGER,
+                branch=hubs["HYD"],
+            )
+            self._seed_user(
+                email="finance@courier.test",
+                password=password,
+                full_name="Demo Finance",
+                role=User.Role.FINANCE,
+            )
+            for code, branch in service_points.items():
+                self._seed_user(
+                    email=f"{code.lower()}-counter@courier.test",
+                    password=password,
+                    full_name=f"{code} Counter Staff",
+                    role=User.Role.COUNTER_STAFF,
+                    branch=branch,
+                )
             agents = {}
             for code, hub in hubs.items():
-                for index in (1, 2):
-                    email = f"{code.lower()}-agent-{index}@courier.test"
-                    agent = self._seed_user(
-                        email=email,
-                        password=password,
-                        full_name=f"{code} Demo Agent {index}",
-                        role=User.Role.AGENT,
-                    )
-                    AgentProfile.objects.update_or_create(
-                        user=agent,
-                        defaults={
-                            "organization": self.organization,
-                            "hub": hub,
-                            "is_available": True,
-                        },
-                    )
-                    agents[email] = agent
+                email = f"{code.lower()}-agent@courier.test"
+                agent = self._seed_user(
+                    email=email,
+                    password=password,
+                    full_name=f"{code} Demo Agent",
+                    role=User.Role.AGENT,
+                    branch=hub,
+                )
+                AgentProfile.objects.update_or_create(
+                    user=agent,
+                    defaults={
+                        "organization": None,
+                        "hub": hub,
+                        "is_available": True,
+                    },
+                )
+                agents[email] = agent
 
             customers = []
             for index in (1, 2):
@@ -68,41 +94,68 @@ class Command(BaseCommand):
             self._seed_shipments(
                 customer=customers[0],
                 ops=ops,
-                pickup_agent=agents["hyd-agent-1@courier.test"],
-                delivery_agent=agents["blr-agent-1@courier.test"],
+                pickup_agent=agents["hyd-agent@courier.test"],
+                delivery_agent=agents["blr-agent@courier.test"],
                 origin=hubs["HYD"],
                 destination=hubs["BLR"],
             )
 
         self.stdout.write(self.style.SUCCESS("Demo data is ready."))
 
-    def _seed_hubs(self):
+    def _seed_branches(self):
         hub_specs = [
             ("HYD", "Hyderabad Hub", "Hyderabad", "500", "17.385000", "78.486700"),
             ("BLR", "Bengaluru Hub", "Bengaluru", "560", "12.971600", "77.594600"),
-            ("MAA", "Chennai Hub", "Chennai", "600", "13.082700", "80.270700"),
         ]
         hubs = {}
         for code, name, city, prefix, lat, lng in hub_specs:
             hub, _ = Hub.objects.update_or_create(
-                organization=self.organization,
                 code=code,
                 defaults={
+                    "organization": None,
+                    "branch_type": Hub.Type.HUB,
+                    "parent_hub": None,
                     "name": name,
                     "city": city,
                     "pincode_prefix": prefix,
+                    "address": f"1 {city} Main Road",
                     "lat": lat,
                     "lng": lng,
+                    "is_active": True,
                 },
             )
             hubs[code] = hub
-        return hubs
+        point_specs = [
+            ("HYD-01", "Hyderabad Counter 1", "Hyderabad", "501", hubs["HYD"]),
+            ("HYD-02", "Hyderabad Counter 2", "Hyderabad", "502", hubs["HYD"]),
+            ("BLR-01", "Bengaluru Counter 1", "Bengaluru", "561", hubs["BLR"]),
+        ]
+        service_points = {}
+        for code, name, city, prefix, parent in point_specs:
+            branch, _ = Hub.objects.update_or_create(
+                code=code,
+                defaults={
+                    "organization": None,
+                    "branch_type": Hub.Type.SERVICE_POINT,
+                    "parent_hub": parent,
+                    "name": name,
+                    "city": city,
+                    "pincode_prefix": prefix,
+                    "address": f"2 {city} Market Road",
+                    "lat": parent.lat,
+                    "lng": parent.lng,
+                    "is_active": True,
+                },
+            )
+            service_points[code] = branch
+        return hubs, service_points
 
-    def _seed_user(self, *, email, password, full_name, role):
+    def _seed_user(self, *, email, password, full_name, role, branch=None):
         user, _ = User.objects.update_or_create(
             email=email,
             defaults={
-                "organization": self.organization,
+                "organization": None,
+                "branch": branch,
                 "full_name": full_name,
                 "phone": "",
                 "role": role,

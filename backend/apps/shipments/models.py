@@ -34,6 +34,8 @@ class Shipment(models.Model):
         "accounts.Organization",
         on_delete=models.PROTECT,
         related_name="shipments",
+        null=True,
+        blank=True,
     )
     customer = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -117,6 +119,8 @@ class IdempotencyKey(models.Model):
         "accounts.Organization",
         on_delete=models.PROTECT,
         related_name="idempotency_keys",
+        null=True,
+        blank=True,
     )
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -131,6 +135,10 @@ class IdempotencyKey(models.Model):
 
     class Meta:
         constraints = [
+            models.UniqueConstraint(
+                fields=["user", "key"],
+                name="idempotency_company_user_key_unique",
+            ),
             models.UniqueConstraint(
                 fields=["organization", "user", "key"],
                 name="idempotency_user_key_unique",
@@ -152,6 +160,8 @@ class Assignment(models.Model):
         "accounts.Organization",
         on_delete=models.PROTECT,
         related_name="assignments",
+        null=True,
+        blank=True,
     )
     shipment = models.ForeignKey(
         Shipment,
@@ -190,6 +200,11 @@ class Assignment(models.Model):
         ]
         constraints = [
             models.UniqueConstraint(
+                fields=["shipment", "kind"],
+                condition=Q(status="ACTIVE"),
+                name="assignment_company_active_unique",
+            ),
+            models.UniqueConstraint(
                 fields=["organization", "shipment", "kind"],
                 condition=Q(status="ACTIVE"),
                 name="assignment_one_active_per_shipment_kind",
@@ -207,6 +222,8 @@ class OutboxMessage(models.Model):
         "accounts.Organization",
         on_delete=models.PROTECT,
         related_name="outbox_messages",
+        null=True,
+        blank=True,
     )
     event_type = models.CharField(max_length=100)
     shipment = models.ForeignKey(
