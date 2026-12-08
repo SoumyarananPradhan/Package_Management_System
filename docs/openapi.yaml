@@ -44,7 +44,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/Shipment'
+                  $ref: '#/components/schemas/AgentTask'
           description: ''
   /api/v1/auth/csrf:
     get:
@@ -136,6 +136,137 @@ paths:
               schema:
                 $ref: '#/components/schemas/User'
           description: ''
+  /api/v1/auth/register-organization:
+    post:
+      operationId: v1_auth_register_organization_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterOrganization'
+        required: true
+      security:
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+  /api/v1/auth/invitations/accept:
+    post:
+      operationId: v1_auth_accept_invitation_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptInvitation'
+        required: true
+      security:
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+  /api/v1/org/audit-events:
+    get:
+      operationId: v1_org_audit_events_list
+      tags:
+      - v1
+      parameters:
+      - in: query
+        name: action
+        schema:
+          type: string
+      - in: query
+        name: actor_id
+        schema:
+          type: integer
+      - in: query
+        name: target_type
+        schema:
+          type: string
+      - in: query
+        name: from_time
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: to_time
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAuditEventList'
+          description: ''
+  /api/v1/org/invitations:
+    post:
+      operationId: v1_org_invitations_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganizationInvitation'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationInvitationResponse'
+          description: ''
+  /api/v1/org/members/{member_id}/role:
+    patch:
+      operationId: v1_org_member_role_update
+      tags:
+      - v1
+      parameters:
+      - in: path
+        name: member_id
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleChange'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
   /api/v1/ops/agents:
     get:
       operationId: v1_ops_agents_list
@@ -151,6 +282,32 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/OpsAgent'
+          description: ''
+  /api/v1/ops/assignments/bulk:
+    post:
+      operationId: v1_ops_assignments_bulk_create
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkAssignment'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkAssignmentResponse'
           description: ''
   /api/v1/ops/hubs:
     get:
@@ -174,6 +331,10 @@ paths:
       parameters:
       - in: query
         name: destination_hub
+        schema:
+          type: number
+      - in: query
+        name: hub
         schema:
           type: number
       - in: query
@@ -236,6 +397,12 @@ paths:
   /api/v1/ops/summary:
     get:
       operationId: v1_ops_summary_retrieve
+      parameters:
+      - in: query
+        name: hub
+        schema:
+          type: integer
+        description: Limit agent assignment totals to agents based at this hub.
       tags:
       - v1
       security:
@@ -503,6 +670,126 @@ components:
       - id
       - kind
       - status
+    AgentTask:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        tracking_number:
+          type: string
+          readOnly: true
+        customer:
+          type: integer
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusEnum'
+          readOnly: true
+        sender_name:
+          type: string
+          readOnly: true
+        sender_phone:
+          type: string
+          readOnly: true
+        sender_address:
+          type: string
+          readOnly: true
+        sender_pincode:
+          type: string
+          readOnly: true
+        recipient_name:
+          type: string
+          readOnly: true
+        recipient_phone:
+          type: string
+          readOnly: true
+        recipient_address:
+          type: string
+          readOnly: true
+        recipient_pincode:
+          type: string
+          readOnly: true
+        origin_hub:
+          type: integer
+          readOnly: true
+        destination_hub:
+          type: integer
+          readOnly: true
+        weight_grams:
+          type: integer
+          readOnly: true
+        declared_value_paise:
+          type: integer
+          readOnly: true
+        price_paise:
+          type: integer
+          readOnly: true
+        delivery_attempts:
+          type: integer
+          readOnly: true
+        otp_failed_tries:
+          type: integer
+          readOnly: true
+        out_for_delivery_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        allowed_transitions:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        active_assignments:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActiveAssignment'
+          readOnly: true
+        timeline:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShipmentTimelineItem'
+          readOnly: true
+        task_kind:
+          allOf:
+          - $ref: '#/components/schemas/TaskKindEnum'
+          readOnly: true
+      required:
+      - active_assignments
+      - allowed_transitions
+      - created_at
+      - customer
+      - declared_value_paise
+      - delivery_attempts
+      - destination_hub
+      - id
+      - origin_hub
+      - otp_failed_tries
+      - out_for_delivery_at
+      - price_paise
+      - recipient_address
+      - recipient_name
+      - recipient_phone
+      - recipient_pincode
+      - sender_address
+      - sender_name
+      - sender_phone
+      - sender_pincode
+      - status
+      - task_kind
+      - timeline
+      - tracking_number
+      - updated_at
+      - weight_grams
     Assignment:
       type: object
       properties:
@@ -537,6 +824,70 @@ components:
       - kind
       - shipment
       - status
+    BulkAssignment:
+      type: object
+      properties:
+        agent_id:
+          type: integer
+          minimum: 1
+        kind:
+          $ref: '#/components/schemas/KindEnum'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/BulkAssignmentItem'
+          minItems: 1
+          maxItems: 50
+      required:
+      - agent_id
+      - items
+      - kind
+    BulkAssignmentError:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+      required:
+      - code
+      - message
+    BulkAssignmentItem:
+      type: object
+      properties:
+        shipment_id:
+          type: integer
+          minimum: 1
+        replaces_assignment_id:
+          type: integer
+          minimum: 1
+          nullable: true
+      required:
+      - replaces_assignment_id
+      - shipment_id
+    BulkAssignmentResponse:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/BulkAssignmentResult'
+      required:
+      - results
+    BulkAssignmentResult:
+      type: object
+      properties:
+        shipment_id:
+          type: integer
+        ok:
+          type: boolean
+        assignment:
+          $ref: '#/components/schemas/AssignmentResponse'
+        error:
+          $ref: '#/components/schemas/BulkAssignmentError'
+      required:
+      - ok
+      - shipment_id
     CSRFResponse:
       type: object
       properties:
@@ -563,6 +914,22 @@ components:
       - recipient
       - sender
       - weight_grams
+    HubOption:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 100
+        city:
+          type: string
+          maxLength: 100
+      required:
+      - city
+      - id
+      - name
     KindEnum:
       enum:
       - PICKUP
@@ -591,12 +958,103 @@ components:
         email:
           type: string
           format: email
+        organization_slug:
+          type: string
+          maxLength: 80
         password:
           type: string
           writeOnly: true
       required:
       - email
+      - organization_slug
       - password
+    AcceptInvitation:
+      type: object
+      properties:
+        token:
+          type: string
+          writeOnly: true
+          maxLength: 128
+        full_name:
+          type: string
+          maxLength: 150
+        password:
+          type: string
+          writeOnly: true
+      required:
+      - full_name
+      - password
+      - token
+    AuditEvent:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        actor_id:
+          type: integer
+          nullable: true
+        action:
+          type: string
+          maxLength: 64
+        target_type:
+          type: string
+          maxLength: 64
+        target_id:
+          type: string
+          maxLength: 64
+        organization_id:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        request_id:
+          type: string
+          maxLength: 128
+      required:
+      - action
+      - created_at
+      - id
+      - organization_id
+      - request_id
+      - target_id
+      - target_type
+    OrganizationInvitation:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum:
+          - AGENT
+          - OPS
+      required:
+      - email
+      - role
+    OrganizationInvitationResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        role:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+      required:
+      - expires_at
+      - id
+      - role
+    RoleChange:
+      type: object
+      properties:
+        role:
+          $ref: '#/components/schemas/RoleEnum'
+      required:
+      - role
     OpsAgent:
       type: object
       properties:
@@ -640,19 +1098,52 @@ components:
       - last_lng
       - last_seen_at
       - user
-    HubOption:
+    OpsAgentAssignmentSummary:
       type: object
       properties:
         id:
           type: integer
-        name:
+        full_name:
           type: string
-        city:
+        email:
           type: string
+          format: email
+        hub_id:
+          type: integer
+        hub_code:
+          type: string
+        active_assignments:
+          type: integer
+        pickup_assignments:
+          type: integer
+        delivery_assignments:
+          type: integer
       required:
-      - city
+      - active_assignments
+      - delivery_assignments
+      - email
+      - full_name
+      - hub_code
+      - hub_id
       - id
-      - name
+      - pickup_assignments
+    OpsStaleShipment:
+      type: object
+      properties:
+        id:
+          type: integer
+        tracking_number:
+          type: string
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        last_activity_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - last_activity_at
+      - status
+      - tracking_number
     OpsSummary:
       type: object
       properties:
@@ -660,13 +1151,57 @@ components:
           type: object
           additionalProperties:
             type: integer
+          description: Current shipment counts for every defined status.
         total:
           type: integer
+          description: Current total shipment count.
         active_assignments:
           type: integer
+          description: Overall current count of active assignments.
+        delivered_today:
+          type: integer
+          description: Distinct shipments delivered in the Asia/Kolkata calendar day.
+        failed_attempts_today:
+          type: integer
+          description: Delivery-failed tracking events in the Asia/Kolkata calendar
+            day.
+        success_rate_7d_percent:
+          type: number
+          format: double
+          nullable: true
+          description: Percent of delivery outcomes that were delivered across the
+            current and preceding six Asia/Kolkata calendar dates; null when there
+            are no outcomes.
+        success_rate_30d_percent:
+          type: number
+          format: double
+          nullable: true
+          description: Percent of delivery outcomes that were delivered across the
+            current and preceding 29 Asia/Kolkata calendar dates; null when there
+            are no outcomes.
+        stale_shipments_count:
+          type: integer
+          description: Non-terminal shipments with no tracking activity for 24 hours.
+        stale_shipments:
+          type: array
+          items:
+            $ref: '#/components/schemas/OpsStaleShipment'
+          description: Up to 20 stale shipments, ordered oldest activity first.
+        agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/OpsAgentAssignmentSummary'
+          description: Agent assignment counts, optionally limited by profile hub.
       required:
       - active_assignments
+      - agents
       - counts
+      - delivered_today
+      - failed_attempts_today
+      - stale_shipments
+      - stale_shipments_count
+      - success_rate_30d_percent
+      - success_rate_7d_percent
       - total
     PaginatedShipmentList:
       type: object
@@ -691,6 +1226,26 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Shipment'
+    PaginatedAuditEventList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+          format: uri
+        previous:
+          type: string
+          nullable: true
+          format: uri
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEvent'
     Party:
       type: object
       properties:
@@ -785,6 +1340,9 @@ components:
     Register:
       type: object
       properties:
+        organization_slug:
+          type: string
+          maxLength: 80
         email:
           type: string
           format: email
@@ -800,14 +1358,44 @@ components:
       required:
       - email
       - full_name
+      - organization_slug
+      - password
+    RegisterOrganization:
+      type: object
+      properties:
+        organization_name:
+          type: string
+          maxLength: 150
+        organization_slug:
+          type: string
+          maxLength: 80
+        email:
+          type: string
+          format: email
+        full_name:
+          type: string
+          maxLength: 150
+        phone:
+          type: string
+          maxLength: 32
+        password:
+          type: string
+          writeOnly: true
+      required:
+      - email
+      - full_name
+      - organization_name
+      - organization_slug
       - password
     RoleEnum:
       enum:
+      - OWNER
       - CUSTOMER
       - AGENT
       - OPS
       type: string
       description: |-
+        * `OWNER` - Owner
         * `CUSTOMER` - Customer
         * `AGENT` - Agent
         * `OPS` - Operations
@@ -1115,6 +1703,14 @@ components:
         * `DELIVERY_FAILED` - Delivery failed
         * `RTO_IN_TRANSIT` - RTO in transit
         * `RETURNED` - Returned
+    TaskKindEnum:
+      enum:
+      - PICKUP
+      - DELIVERY
+      type: string
+      description: |-
+        * `PICKUP` - Pickup
+        * `DELIVERY` - Delivery
     Transition:
       type: object
       properties:
@@ -1151,10 +1747,14 @@ components:
           allOf:
           - $ref: '#/components/schemas/RoleEnum'
           readOnly: true
+        organization_id:
+          type: integer
+          readOnly: true
       required:
       - email
       - full_name
       - id
+      - organization_id
       - role
   securitySchemes:
     cookieAuth:

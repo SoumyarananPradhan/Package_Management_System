@@ -1,5 +1,7 @@
 # Outbox and notifications
 
+> **v2 Target Design:** See [`docs/design/notifications-and-otp.md`](design/notifications-and-otp.md) for the proposed expansion of this outbox to support `EMAIL`, `SMS`, `WHATSAPP`, and `IN_APP` adapters, user preferences, delivery webhooks, Indian TRAI DLT compliance, and unified OTP routing.
+
 Notification delivery is at-least-once. A send can succeed remotely and fail
 before the local `SENT` update is committed, so replay can occur. Consumers
 must treat repeated event identifiers as duplicates.
