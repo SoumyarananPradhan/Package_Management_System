@@ -1,61 +1,66 @@
-import { Link, NavLink, Outlet } from "react-router-dom";
+import { Suspense } from "react";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { BRAND_NAME } from "../brand";
 import { useAuth } from "../auth/useAuth";
 import ColdStartNotice from "./ColdStartNotice";
+import { LoadingState } from "./States";
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
-  `rounded-md px-3 py-2 text-sm font-medium ${
-    isActive
-      ? "bg-slate-900 text-white"
-      : "text-slate-700 hover:bg-slate-100"
-  }`;
+  `site-nav__link ${isActive ? "is-active" : ""}`;
 
 export default function Layout() {
   const { user, logout } = useAuth();
+  const isLandingPage = useLocation().pathname === "/";
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-950">
+    <div className="app-shell min-h-screen">
       <ColdStartNotice />
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
-          <Link className="text-base font-semibold" to="/track">
-            Courier Tracker
-          </Link>
-          <nav aria-label="Primary" className="flex items-center gap-1">
-            <NavLink className={navClass} to="/track">
-              Track
-            </NavLink>
-            {user ? (
-              <>
-                {(user.role === "CUSTOMER" || user.role === "OPS") && (
-                  <NavLink className={navClass} to="/app/shipments">
-                    Shipments
+      {!isLandingPage && (
+        <header className="site-header border-b">
+          <div className="site-header__inner mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
+            <Link className="site-brand text-base font-semibold" to="/">
+              {BRAND_NAME}
+            </Link>
+            <nav aria-label="Primary" className="site-nav flex items-center gap-1">
+              <NavLink className={navClass} to="/track">
+                Track
+              </NavLink>
+              {user ? (
+                <>
+                  {(user.role === "CUSTOMER" || user.role === "OPS" || user.role === "OWNER") && (
+                    <NavLink className={navClass} to="/app/shipments">
+                      Shipments
+                    </NavLink>
+                  )}
+                  {user.role === "AGENT" && <NavLink className={navClass} to="/app/tasks">My tasks</NavLink>}
+                  {(user.role === "OPS" || user.role === "OWNER") && <NavLink className={navClass} to="/app/ops">Operations</NavLink>}
+                  {user.role === "OWNER" && <NavLink className={navClass} to="/app/audit">Audit log</NavLink>}
+                  <button
+                    type="button"
+                    className="site-nav__link site-header__logout ml-1 rounded-md px-3 py-2 text-sm font-medium"
+                    onClick={() => void logout()}
+                  >
+                    Log out
+                  </button>
+                </>
+              ) : (
+                <>
+                  <NavLink className={navClass} to="/login">
+                    Log in
                   </NavLink>
-                )}
-                {user.role === "AGENT" && <NavLink className={navClass} to="/app/tasks">My tasks</NavLink>}
-                {user.role === "OPS" && <NavLink className={navClass} to="/app/ops">Operations</NavLink>}
-                <button
-                  type="button"
-                  className="ml-1 rounded-md px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
-                  onClick={() => void logout()}
-                >
-                  Log out
-                </button>
-              </>
-            ) : (
-              <>
-                <NavLink className={navClass} to="/login">
-                  Log in
-                </NavLink>
-                <NavLink className={navClass} to="/register">
-                  Register
-                </NavLink>
-              </>
-            )}
-          </nav>
-        </div>
-      </header>
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-        <Outlet />
+                  <NavLink className={navClass} to="/register">
+                    Register
+                  </NavLink>
+                </>
+              )}
+            </nav>
+          </div>
+        </header>
+      )}
+      <main className="app-main mx-auto max-w-6xl px-4 py-6 sm:px-6">
+        <Suspense fallback={<LoadingState label="Loading page" />}>
+          <Outlet />
+        </Suspense>
       </main>
     </div>
   );

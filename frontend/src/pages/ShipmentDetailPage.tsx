@@ -1,18 +1,47 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import { useAuth } from "../auth/useAuth";
-import { ErrorState, LoadingState } from "../components/States";
+import {
+  LogisticsField,
+  LogisticsHeader,
+  LogisticsPage,
+  LogisticsSection,
+  LogisticsState,
+  StatusBadge,
+} from "../components/LogisticsUI";
+import { formatTimestamp } from "../utils/datetime";
 
-const labels: Record<string, string> = { PICKED_UP: "Mark picked up", IN_TRANSIT: "Hub scan: mark in transit", OUT_FOR_DELIVERY: "Start delivery", DELIVERED: "Confirm delivery", DELIVERY_FAILED: "Mark delivery failed", RTO_IN_TRANSIT: "Start return to origin", RETURNED: "Mark returned", CANCELLED: "Cancel shipment" };
+const labels: Record<string, string> = {
+  PICKED_UP: "Mark picked up",
+  IN_TRANSIT: "Record hub scan",
+  OUT_FOR_DELIVERY: "Start delivery",
+  DELIVERED: "Confirm delivery",
+  DELIVERY_FAILED: "Mark delivery failed",
+  RTO_IN_TRANSIT: "Start return to origin",
+  RETURNED: "Mark returned",
+  CANCELLED: "Cancel shipment",
+};
+
 export default function ShipmentDetailPage() {
   const id = Number(useParams().id);
   const navigate = useNavigate();
   const { user } = useAuth();
   const qc = useQueryClient();
-  const detail = useQuery({ queryKey: ["shipment", id], queryFn: () => api.shipment(id), enabled: Number.isFinite(id) });
-  const hubs = useQuery({ queryKey: ["ops-hubs"], queryFn: api.opsHubs, enabled: user?.role === "OPS" && Boolean(detail.data?.allowed_transitions.includes("IN_TRANSIT")) });
+  const detail = useQuery({
+    queryKey: ["shipment", id],
+    queryFn: () => api.shipment(id),
+    enabled: Number.isFinite(id),
+  });
+  const shipment = detail.data;
+  const hubs = useQuery({
+    queryKey: ["ops-hubs"],
+    queryFn: api.opsHubs,
+    enabled:
+      (user?.role === "OPS" || user?.role === "OWNER") &&
+      Boolean(shipment?.allowed_transitions.includes("IN_TRANSIT")),
+  });
   const [otp, setOtp] = useState("");
   const [reason, setReason] = useState("");
   const [hub, setHub] = useState("");
@@ -21,28 +50,376 @@ export default function ShipmentDetailPage() {
   const [actionError, setActionError] = useState("");
   const [sampleBusy, setSampleBusy] = useState(false);
   const keys = useRef(new Map<string, string>());
-  const shipment = detail.data;
-  const isActiveDelivery = shipment?.status === "OUT_FOR_DELIVERY" && shipment.allowed_transitions.includes("DELIVERY_FAILED");
+  const isActiveDelivery =
+    shipment?.status === "OUT_FOR_DELIVERY" &&
+    shipment.allowed_transitions.includes("DELIVERY_FAILED");
+
   useEffect(() => {
-    if (!share || !isActiveDelivery) return;
-    if (!navigator.geolocation) return;
+    if (!share || !isActiveDelivery || !navigator.geolocation) return;
     let stopped = false;
-    const send = () => navigator.geolocation.getCurrentPosition((position) => {
-      if (stopped) return;
-      void api.sendLocation({ lat: String(position.coords.latitude), lng: String(position.coords.longitude) }).catch((e: unknown) => setLocationError(e instanceof Error ? e.message : "Could not send location."));
-    }, (error) => { if (!stopped) { setLocationError(error.code === error.PERMISSION_DENIED ? "Location permission was denied. Enable it in browser settings to share." : error.message); setShare(false); } }, { enableHighAccuracy: true, maximumAge: 0 });
-    send(); const timer = window.setInterval(send, 15_000);
-    return () => { stopped = true; window.clearInterval(timer); };
+    const send = () =>
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          if (stopped) return;
+          void api
+            .sendLocation({
+              lat: String(position.coords.latitude),
+              lng: String(position.coords.longitude),
+            })
+            .catch((error: unknown) =>
+              setLocationError(
+                error instanceof Error
+                  ? error.message
+                  : "Could not send location.",
+              ),
+            );
+        },
+        (error) => {
+          if (stopped) return;
+          setLocationError(
+            error.code === error.PERMISSION_DENIED
+              ? "Location permission was denied. Enable it in browser settings to share."
+              : error.message,
+          );
+          setShare(false);
+        },
+        { enableHighAccuracy: true, maximumAge: 0 },
+      );
+    send();
+    const timer = window.setInterval(send, 15_000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
   }, [share, isActiveDelivery]);
-  const transition = useMutation({ mutationFn: ({ to, key }: { to: string; key: string; intent: string }) => api.transition(id, { to_status: to, ...(to === "DELIVERED" ? { otp } : {}), ...(to === "DELIVERY_FAILED" ? { reason } : {}), ...(to === "IN_TRANSIT" ? { hub_id: Number(hub || shipment?.origin_hub) } : {}) }, key), onSuccess: async (_, vars) => { keys.current.delete(vars.intent); setActionError(""); setOtp(""); setReason(""); setLocationError(""); if (vars.to === "DELIVERED" || vars.to === "DELIVERY_FAILED") setShare(false); if (user?.role === "AGENT" && (vars.to === "PICKED_UP" || vars.to === "DELIVERED")) { await Promise.all([qc.invalidateQueries({ queryKey: ["agent-tasks"] }), qc.invalidateQueries({ queryKey: ["ops-shipments"] }), qc.invalidateQueries({ queryKey: ["ops-summary"] })]); navigate("/app/tasks", { replace: true }); return; } await Promise.all([qc.invalidateQueries({ queryKey: ["shipment", id] }), qc.invalidateQueries({ queryKey: ["agent-tasks"] }), qc.invalidateQueries({ queryKey: ["ops-shipments"] }), qc.invalidateQueries({ queryKey: ["ops-summary"] })]); }, onError: async (e: unknown) => { setActionError(e instanceof ApiError && e.status === 409 ? "This shipment changed before the action was saved. Latest status and available actions have been refreshed." : e instanceof Error ? e.message : "Action failed."); if (e instanceof ApiError && e.status === 409) await detail.refetch(); } });
-  const act = (to: string) => { const intent = JSON.stringify([to, to === "DELIVERED" ? otp : "", to === "DELIVERY_FAILED" ? reason : "", to === "IN_TRANSIT" ? hub : ""]); let key = keys.current.get(intent); if (!key) { key = crypto.randomUUID(); keys.current.set(intent, key); } transition.mutate({ to, key, intent }); };
-  const sendSample = async () => { setSampleBusy(true); setLocationError(""); try { await api.sendLocation({ lat: "12.9716", lng: "77.5946" }); } catch (e) { setLocationError(e instanceof Error ? e.message : "Could not send sample location."); } finally { setSampleBusy(false); } };
-  if (!Number.isFinite(id)) return <ErrorState title="Invalid shipment" />;
-  if (detail.isPending) return <LoadingState label="Loading shipment…" />;
-  if (detail.isError || !shipment) return <ErrorState title="Could not load shipment" message={detail.error?.message} retry={() => void detail.refetch()} />;
-  return <div className="mx-auto max-w-3xl space-y-5"><header><p className="text-sm text-slate-500">{shipment.tracking_number}</p><h1 className="text-2xl font-semibold">{shipment.status.replaceAll("_", " ")}</h1></header><section className="rounded-lg border bg-white p-4"><dl className="grid grid-cols-2 gap-4 text-sm"><div><dt className="text-slate-500">Weight</dt><dd>{shipment.weight_grams} g</dd></div><div><dt className="text-slate-500">Price</dt><dd>₹{(shipment.price_paise / 100).toFixed(2)}</dd></div><div><dt className="text-slate-500">Recipient</dt><dd>{shipment.recipient_name}</dd></div><div><dt className="text-slate-500">Attempts</dt><dd>{shipment.delivery_attempts}</dd></div></dl></section>
-    {shipment.allowed_transitions.length > 0 && <section className="space-y-3 rounded-lg border bg-white p-4"><h2 className="font-semibold">Available actions</h2>{shipment.allowed_transitions.includes("DELIVERED") && <label className="block text-sm">Delivery OTP<input inputMode="numeric" maxLength={6} value={otp} onChange={(e)=>setOtp(e.target.value.replace(/\D/g,""))} className="mt-1 block w-full rounded border p-3" placeholder="6-digit OTP" /></label>}{shipment.allowed_transitions.includes("DELIVERY_FAILED") && <label className="block text-sm">Failure reason<input value={reason} onChange={(e)=>setReason(e.target.value)} className="mt-1 block w-full rounded border p-3" placeholder="Reason delivery failed" /></label>}{shipment.allowed_transitions.includes("IN_TRANSIT") && <label className="block text-sm">Hub scan<select aria-label="Hub scan" value={hub || String(shipment.origin_hub)} onChange={(e)=>setHub(e.target.value)} className="mt-1 block w-full rounded border p-3" disabled={hubs.isPending || !hubs.data?.length}><option value={String(shipment.origin_hub)}>{hubs.data?.find((item)=>item.id===shipment.origin_hub) ? `${hubs.data.find((item)=>item.id===shipment.origin_hub)?.name} · ${hubs.data.find((item)=>item.id===shipment.origin_hub)?.city}` : "Loading hub options…"}</option>{hubs.data?.filter((item)=>item.id!==shipment.origin_hub).map((item)=><option key={item.id} value={String(item.id)}>{item.name} · {item.city}</option>)}</select></label>}{hubs.isError && shipment.allowed_transitions.includes("IN_TRANSIT") && <p role="alert" className="text-sm text-red-700">Could not load hubs: {hubs.error.message}</p>}{actionError && <p role="alert" className="text-sm text-red-700">{actionError}</p>}<div className="grid gap-2 sm:grid-cols-2">{shipment.allowed_transitions.map((to)=><button key={to} disabled={transition.isPending || (to === "DELIVERED" && otp.length !== 6) || (to === "DELIVERY_FAILED" && !reason.trim()) || (to === "IN_TRANSIT" && (hubs.isPending || !hubs.data?.length))} className="rounded bg-slate-900 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50" onClick={()=>act(to)}>{transition.isPending && transition.variables?.to === to ? "Saving…" : labels[to] ?? to.replaceAll("_", " ")}</button>)}</div></section>}
-    {user?.role === "CUSTOMER" && shipment.delivery_otp && <div className="rounded border border-amber-200 bg-amber-50 p-4"><h2 className="font-semibold">Delivery OTP</h2><p className="mt-2 font-mono text-2xl tracking-widest" aria-label="Delivery OTP">{shipment.delivery_otp}</p><p className="mt-1 text-sm">Share this code with the delivery agent in person.</p></div>}
-    {user?.role === "AGENT" && <section className="rounded-lg border bg-white p-4"><h2 className="font-semibold">Share location</h2><p className="mt-1 text-sm text-slate-600">Your location is sent every 15 seconds while this delivery is active.</p><label className="mt-3 flex items-center gap-3"><input type="checkbox" checked={share && Boolean(isActiveDelivery)} disabled={!isActiveDelivery} onChange={(e)=>{ if (e.target.checked && !navigator.geolocation) { setLocationError("This browser does not support location sharing."); return; } setLocationError(""); setShare(e.target.checked); }} /> Share location</label>{!isActiveDelivery && <p className="mt-2 text-sm text-slate-500">Location sharing is available during an active delivery only.</p>}{locationError && <p role="alert" className="mt-2 text-sm text-red-700">{locationError}</p>}{import.meta.env.VITE_DEMO_MODE === "true" && <button disabled={!isActiveDelivery || sampleBusy} onClick={()=>void sendSample()} className="mt-3 rounded border px-3 py-2 text-sm disabled:opacity-50">{sampleBusy?"Sending…":"Send sample location"}</button>}</section>}
-    <section className="rounded-lg border bg-white p-4"><h2 className="font-semibold">Timeline</h2><ol className="mt-3 space-y-3">{shipment.timeline.map((item,i)=><li key={`${item.time}-${i}`} className="border-l-2 border-slate-300 pl-3"><p className="text-sm font-medium">{item.status}</p>{item.public_note && <p className="text-xs text-slate-600">{item.public_note}</p>}<time className="text-xs text-slate-500">{new Date(item.time).toLocaleString()}</time></li>)}</ol></section></div>;
+
+  const transition = useMutation({
+    mutationFn: ({ to, key }: { to: string; key: string; intent: string }) =>
+      api.transition(
+        id,
+        {
+          to_status: to,
+          ...(to === "DELIVERED" ? { otp } : {}),
+          ...(to === "DELIVERY_FAILED" ? { reason } : {}),
+          ...(to === "IN_TRANSIT"
+            ? { hub_id: Number(hub || shipment?.origin_hub) }
+            : {}),
+        },
+        key,
+      ),
+    onSuccess: async (_, vars) => {
+      keys.current.delete(vars.intent);
+      setActionError("");
+      setOtp("");
+      setReason("");
+      setLocationError("");
+      if (vars.to === "DELIVERED" || vars.to === "DELIVERY_FAILED") {
+        setShare(false);
+      }
+      if (
+        user?.role === "AGENT" &&
+        (vars.to === "PICKED_UP" || vars.to === "DELIVERED")
+      ) {
+        await Promise.all([
+          qc.invalidateQueries({ queryKey: ["agent-tasks"] }),
+          qc.invalidateQueries({ queryKey: ["ops-shipments"] }),
+          qc.invalidateQueries({ queryKey: ["ops-summary"] }),
+        ]);
+        navigate("/app/tasks", { replace: true });
+        return;
+      }
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["shipment", id] }),
+        qc.invalidateQueries({ queryKey: ["agent-tasks"] }),
+        qc.invalidateQueries({ queryKey: ["ops-shipments"] }),
+        qc.invalidateQueries({ queryKey: ["ops-summary"] }),
+      ]);
+    },
+    onError: async (error: unknown) => {
+      setActionError(
+        error instanceof ApiError && error.status === 409
+          ? "This shipment changed before the action was saved. Latest status and available actions have been refreshed."
+          : error instanceof Error
+            ? error.message
+            : "Action failed.",
+      );
+      if (error instanceof ApiError && error.status === 409) {
+        await detail.refetch();
+      }
+    },
+  });
+
+  const act = (to: string) => {
+    const intent = JSON.stringify([
+      to,
+      to === "DELIVERED" ? otp : "",
+      to === "DELIVERY_FAILED" ? reason : "",
+      to === "IN_TRANSIT" ? hub : "",
+    ]);
+    let key = keys.current.get(intent);
+    if (!key) {
+      key = crypto.randomUUID();
+      keys.current.set(intent, key);
+    }
+    transition.mutate({ to, key, intent });
+  };
+
+  const sendSample = async () => {
+    setSampleBusy(true);
+    setLocationError("");
+    try {
+      await api.sendLocation({ lat: "12.9716", lng: "77.5946" });
+    } catch (error) {
+      setLocationError(
+        error instanceof Error ? error.message : "Could not send location.",
+      );
+    } finally {
+      setSampleBusy(false);
+    }
+  };
+
+  if (!Number.isFinite(id)) {
+    return (
+      <LogisticsPage>
+        <LogisticsState title="Invalid shipment" kind="error" />
+      </LogisticsPage>
+    );
+  }
+  if (detail.isPending) {
+    return (
+      <LogisticsPage>
+        <LogisticsState title="Loading shipment" kind="loading" busy />
+      </LogisticsPage>
+    );
+  }
+  if (detail.isError || !shipment) {
+    return (
+      <LogisticsPage>
+        <LogisticsState
+          title="Could not load shipment"
+          message={detail.error?.message}
+          kind="error"
+          retry={() => void detail.refetch()}
+          busy={detail.isFetching}
+        />
+      </LogisticsPage>
+    );
+  }
+
+  return (
+    <LogisticsPage className="logistics-detail">
+      <LogisticsHeader
+        eyebrow="Shipment record"
+        title="Shipment detail"
+        tracking={shipment.tracking_number}
+      >
+        <div className="logistics-detail__header-actions">
+          <StatusBadge status={shipment.status} />
+          {(user?.role === "OPS" ||
+            user?.role === "OWNER" ||
+            (user?.role === "CUSTOMER" && shipment.customer === user.id)) && (
+            <Link
+              className="logistics-button"
+              to={`/app/shipments/${id}/label`}
+            >
+              Print label
+            </Link>
+          )}
+        </div>
+      </LogisticsHeader>
+
+      <div className="logistics-detail-grid">
+        <div className="logistics-stack">
+          <LogisticsSection title="Consignment facts" detail="Recorded shipment data">
+            <dl className="logistics-fields">
+              <LogisticsField label="Recipient">{shipment.recipient_name}</LogisticsField>
+              <LogisticsField label="Weight">{shipment.weight_grams} g</LogisticsField>
+              <LogisticsField label="Declared value">
+                {"₹"}{(shipment.declared_value_paise / 100).toFixed(2)}
+              </LogisticsField>
+              <LogisticsField label="Shipping price">
+                {"₹"}{(shipment.price_paise / 100).toFixed(2)}
+              </LogisticsField>
+              <LogisticsField label="Delivery attempts">
+                {shipment.delivery_attempts}
+              </LogisticsField>
+              <LogisticsField label="Origin hub">{shipment.origin_hub}</LogisticsField>
+              <LogisticsField label="Destination hub">
+                {shipment.destination_hub}
+              </LogisticsField>
+            </dl>
+          </LogisticsSection>
+
+          <LogisticsSection title="Route record" detail="Latest event first">
+            {shipment.timeline.length === 0 ? (
+              <LogisticsState
+                title="No route events yet"
+                message="Shipment scans will appear here."
+              />
+            ) : (
+              <ol className="logistics-route" aria-label="Shipment route timeline">
+                {shipment.timeline.map((item, index) => (
+                  <li className="logistics-route__item" key={`${item.time}-${index}`}>
+                    <span className="logistics-route__rail" aria-hidden="true">
+                      <span className="logistics-route__dot" />
+                    </span>
+                    <div className="logistics-route__content">
+                      <div className="logistics-route__top">
+                        <StatusBadge status={item.status} />
+                        <time className="logistics-route__time" dateTime={item.time}>
+                          {formatTimestamp(item.time)}
+                        </time>
+                      </div>
+                      {item.public_note && (
+                        <p className="logistics-route__note">{item.public_note}</p>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </LogisticsSection>
+        </div>
+
+        <div className="logistics-stack">
+          {shipment.allowed_transitions.length > 0 && (
+            <LogisticsSection title="Next action" detail="Available for this shipment">
+              <div className="logistics-form-grid">
+                {shipment.allowed_transitions.includes("DELIVERED") && (
+                  <label className="logistics-form-field">
+                    <span>Delivery OTP</span>
+                    <input
+                      aria-label="Delivery OTP"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={otp}
+                      onChange={(event) => setOtp(event.target.value.replace(/\D/g, ""))}
+                      className="logistics-control logistics-tracking"
+                      placeholder="6-digit code"
+                    />
+                  </label>
+                )}
+                {shipment.allowed_transitions.includes("DELIVERY_FAILED") && (
+                  <label className="logistics-form-field">
+                    <span>Failure reason</span>
+                    <input
+                      aria-label="Failure reason"
+                      value={reason}
+                      onChange={(event) => setReason(event.target.value)}
+                      className="logistics-control"
+                      placeholder="Reason delivery failed"
+                    />
+                  </label>
+                )}
+                {shipment.allowed_transitions.includes("IN_TRANSIT") && (
+                  <label className="logistics-form-field">
+                    <span>Hub scan</span>
+                    <select
+                      aria-label="Hub scan"
+                      value={hub || String(shipment.origin_hub)}
+                      onChange={(event) => setHub(event.target.value)}
+                      className="logistics-control"
+                      disabled={hubs.isPending || !hubs.data?.length}
+                    >
+                      <option value={String(shipment.origin_hub)}>
+                        {hubs.data?.find((item) => item.id === shipment.origin_hub)
+                          ? `${hubs.data.find((item) => item.id === shipment.origin_hub)?.name} · ${hubs.data.find((item) => item.id === shipment.origin_hub)?.city}`
+                          : "Loading hub options"}
+                      </option>
+                      {hubs.data
+                        ?.filter((item) => item.id !== shipment.origin_hub)
+                        .map((item) => (
+                          <option key={item.id} value={String(item.id)}>
+                            {item.name} · {item.city}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+
+              {hubs.isError &&
+                shipment.allowed_transitions.includes("IN_TRANSIT") && (
+                  <p className="logistics-alert" role="alert">
+                    Could not load hub options: {hubs.error.message}
+                  </p>
+                )}
+              {actionError && <p className="logistics-alert" role="alert">{actionError}</p>}
+              <div className="logistics-actions">
+                {shipment.allowed_transitions.map((to) => (
+                  <button
+                    className={`logistics-button ${to === "CANCELLED" ? "logistics-button--danger" : "logistics-button--primary"}`}
+                    key={to}
+                    type="button"
+                    disabled={
+                      transition.isPending ||
+                      (to === "DELIVERED" && otp.length !== 6) ||
+                      (to === "DELIVERY_FAILED" && !reason.trim()) ||
+                      (to === "IN_TRANSIT" && (hubs.isPending || !hubs.data?.length))
+                    }
+                    onClick={() => act(to)}
+                  >
+                    {transition.isPending && transition.variables?.to === to
+                      ? "Saving"
+                      : labels[to] ?? to.replaceAll("_", " ")}
+                  </button>
+                ))}
+              </div>
+            </LogisticsSection>
+          )}
+
+          {user?.role === "CUSTOMER" && shipment.delivery_otp && (
+            <section className="logistics-panel logistics-panel__body" aria-label="Delivery code">
+              <p className="logistics-eyebrow">For the customer</p>
+              <h2>Delivery OTP</h2>
+              <p className="logistics-otp__value" aria-label="Delivery OTP">
+                {shipment.delivery_otp}
+              </p>
+              <p className="logistics-note">Share this code with the delivery agent in person.</p>
+            </section>
+          )}
+
+          {user?.role === "AGENT" && (
+            <LogisticsSection title="Location sharing">
+              <p className="logistics-note">
+                Your location is sent every 15 seconds while this delivery is active.
+              </p>
+              <label className="logistics-checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={share && Boolean(isActiveDelivery)}
+                  disabled={!isActiveDelivery}
+                  onChange={(event) => {
+                    if (event.target.checked && !navigator.geolocation) {
+                      setLocationError("This browser does not support location sharing.");
+                      return;
+                    }
+                    setLocationError("");
+                    setShare(event.target.checked);
+                  }}
+                />
+                Share location
+              </label>
+              {!isActiveDelivery && (
+                <p className="logistics-note">
+                  Location sharing is available during an active delivery only.
+                </p>
+              )}
+              {locationError && <p className="logistics-alert" role="alert">{locationError}</p>}
+              {import.meta.env.VITE_DEMO_MODE === "true" && (
+                <button
+                  className="logistics-button"
+                  type="button"
+                  disabled={!isActiveDelivery || sampleBusy}
+                  onClick={() => void sendSample()}
+                >
+                  {sampleBusy ? "Sending" : "Send sample location"}
+                </button>
+              )}
+            </LogisticsSection>
+          )}
+        </div>
+      </div>
+    </LogisticsPage>
+  );
 }

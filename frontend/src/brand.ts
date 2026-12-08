@@ -1,0 +1,2 @@
+export const BRAND_NAME = "QORIVO";
+export const BRAND_TAGLINE = "DELIVERING BEYOND DISTANCE.";

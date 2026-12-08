@@ -3,11 +3,186 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f8fafc" />
-    <title>Courier Tracker</title>
+    <meta name="theme-color" content="#F6F4EF" />
+    <meta
+      name="description"
+      content="QORIVO: follow recorded courier scans from collection to delivery."
+    />
+    <title>QORIVO | DELIVERING BEYOND DISTANCE.</title>
+    <link
+      rel="preload"
+      href="/fonts/IBMPlexSans-Regular.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/IBMPlexSans-SemiBold.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/IBMPlexSansCondensed-Bold.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/IBMPlexMono-Regular.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/IBMPlexMono-SemiBold.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <style>
+        .no-js-storyboard {
+          --paper: #f6f4ef;
+          --ink: #14171a;
+          --accent: #b8430a;
+          max-width: 72rem;
+          margin: 0 auto;
+          padding: 2rem 1.25rem;
+          background: var(--paper);
+          color: var(--ink);
+          font: 1rem/1.5 "IBM Plex Sans", Arial, sans-serif;
+        }
+        .no-js-storyboard h1,
+        .no-js-storyboard h2,
+        .no-js-storyboard p {
+          margin: 0 0 0.75rem;
+        }
+        .no-js-storyboard h1 {
+          font-size: clamp(2.5rem, 10vw, 5rem);
+          line-height: 1;
+        }
+        .no-js-storyboard h2 {
+          margin-top: 2rem;
+          font-size: 1.8rem;
+        }
+        .no-js-storyboard form,
+        .no-js-storyboard nav {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 0.75rem;
+          align-items: end;
+          margin: 1.25rem 0;
+        }
+        .no-js-storyboard label {
+          display: grid;
+          gap: 0.3rem;
+        }
+        .no-js-storyboard input,
+        .no-js-storyboard a,
+        .no-js-storyboard button {
+          min-height: 2.7rem;
+          border: 1px solid var(--ink);
+          border-radius: 0;
+          padding: 0.55rem 0.8rem;
+          color: var(--ink);
+          background: #fffefa;
+          font: inherit;
+        }
+        .no-js-storyboard button {
+          border-color: var(--accent);
+          background: var(--accent);
+          color: #fffefa;
+        }
+        .no-js-storyboard a {
+          display: inline-flex;
+          align-items: center;
+          text-decoration: none;
+        }
+        .no-js-storyboard svg {
+          display: block;
+          width: 100%;
+          max-height: 20rem;
+          margin: 1rem 0;
+        }
+        .no-js-storyboard ul {
+          padding: 0;
+          list-style: none;
+        }
+        .no-js-storyboard li {
+          margin: 0.5rem 0;
+          border: 1px solid var(--ink);
+          padding: 0.75rem;
+        }
+        .no-js-storyboard li p {
+          margin: 0.3rem 0;
+        }
+      </style>
+      <main class="no-js-storyboard">
+        <p>01 / WAYBILL</p>
+        <h1>QORIVO</h1>
+        <p><strong>DELIVERING BEYOND DISTANCE.</strong></p>
+        <p>Follow recorded scans from collection to delivery.</p>
+        <form action="/track" method="get">
+          <label for="no-js-tracking-number">
+            Tracking number
+            <input id="no-js-tracking-number" name="number" placeholder="CT0123456789AB" />
+          </label>
+          <button type="submit">Track</button>
+        </form>
+        <svg viewBox="0 0 900 250" aria-hidden="true">
+          <path d="M0 211h900v39H0z" fill="#d9d5cb" />
+          <path d="M0 211h900" stroke="#14171a" stroke-width="2" />
+          <rect x="70" y="58" width="510" height="130" fill="#b8430a" stroke="#14171a" stroke-width="3" />
+          <text x="325" y="137" text-anchor="middle" fill="#fffefa" font-family="Arial, sans-serif" font-size="54" font-weight="700">QORIVO</text>
+          <path d="M580 109h119l73 50v29H580z" fill="#14171a" />
+          <path d="M603 119h76l44 38H603z" fill="#d9e0dc" stroke="#14171a" stroke-width="2" />
+          <circle cx="185" cy="192" r="29" fill="#14171a" />
+          <circle cx="185" cy="192" r="13" fill="#f6f4ef" />
+          <circle cx="520" cy="192" r="29" fill="#14171a" />
+          <circle cx="520" cy="192" r="13" fill="#f6f4ef" />
+          <circle cx="735" cy="192" r="29" fill="#14171a" />
+          <circle cx="735" cy="192" r="13" fill="#f6f4ef" />
+        </svg>
+        <section>
+          <p>02 / BOOKED</p>
+          <h2>The route begins.</h2>
+          <p>A shipment is booked and ready to move.</p>
+        </section>
+        <section>
+          <p>03 / PICKED UP</p>
+          <h2>Scanned at the hub.</h2>
+          <p>Each handoff leaves a clear, time-stamped trail.</p>
+        </section>
+        <section>
+          <p>04 / OUT FOR DELIVERY</p>
+          <h2>At the doorstep.</h2>
+          <p>A one-time code protects the final handoff. • • • • • •</p>
+        </section>
+        <section id="no-js-portals">
+          <p>05 / DELIVERED</p>
+          <h2>Delivery complete.</h2>
+          <p>Choose a workspace to book, deliver or coordinate.</p>
+          <nav aria-label="Portal sign-in">
+            <a href="/login">Sign in</a>
+            <a href="/register">Register</a>
+            <a href="/track">Track a shipment</a>
+          </nav>
+          <ul>
+            <li><strong>Customer</strong><p>Book a shipment and follow every recorded scan.</p><a href="/login?portal=customer">Sign in</a></li>
+            <li><strong>Delivery agent</strong><p>Open your assigned pickups and deliveries.</p><a href="/login?portal=delivery-agent">Sign in</a></li>
+            <li><strong>Operations</strong><p>Coordinate shipments, hubs and agent assignments.</p><a href="/login?portal=operations">Sign in</a></li>
+          </ul>
+        </section>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

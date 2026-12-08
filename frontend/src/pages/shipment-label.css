@@ -1,0 +1,191 @@
+.shipment-label-page {
+  background: #fff;
+  color: #000;
+}
+
+.logistics-detail__header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.shipment-label-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: min(100%, 105mm);
+  margin: 0 auto 1rem;
+}
+
+.shipment-label-sheet {
+  box-sizing: border-box;
+  width: min(100%, 105mm);
+  min-height: 148mm;
+  margin: 0 auto;
+  padding: 8mm;
+  page: shipment-label;
+  border: 1px solid #000;
+  background: #fff;
+  color: #000;
+  font-family: Arial, sans-serif;
+  font-size: 9pt;
+  line-height: 1.3;
+}
+
+.shipment-label-header {
+  padding-bottom: 3mm;
+  border-bottom: 1px solid #000;
+}
+
+.shipment-label-header p {
+  margin: 0;
+  font-size: 8pt;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.shipment-label-header h1 {
+  margin: 1mm 0 0;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 17pt;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.shipment-label-hubs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4mm;
+  padding: 3mm 0;
+  border-bottom: 1px solid #000;
+}
+
+.shipment-label-hubs h2,
+.shipment-label-parties h2 {
+  margin: 0 0 1mm;
+  font-size: 8pt;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.shipment-label-hubs p {
+  margin: 0;
+  font-weight: 700;
+}
+
+.shipment-label-parties {
+  display: grid;
+  gap: 3mm;
+  padding: 3mm 0;
+}
+
+.shipment-label-parties section {
+  min-width: 0;
+}
+
+.shipment-label-parties address {
+  overflow-wrap: anywhere;
+  font-style: normal;
+}
+
+.shipment-label-address {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.shipment-label-footer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 4mm;
+  padding-top: 3mm;
+  border-top: 1px solid #000;
+}
+
+.shipment-label-qr {
+  display: grid;
+  justify-items: start;
+  gap: 1mm;
+}
+
+.shipment-label-qr svg {
+  display: block;
+  width: 27mm;
+  height: 27mm;
+}
+
+.shipment-label-qr p {
+  max-width: 30mm;
+  margin: 0;
+  font-size: 7pt;
+}
+
+.shipment-label-weight {
+  display: grid;
+  justify-items: end;
+  margin: 0;
+  font-size: 14pt;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.shipment-label-weight span {
+  font-size: 8pt;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+@page shipment-label {
+  size: A6 portrait;
+  margin: 0;
+}
+
+@media print {
+  body.printing-shipment-label .site-header,
+  body.printing-shipment-label .shipment-label-actions {
+    display: none !important;
+  }
+
+  body.printing-shipment-label .app-shell,
+  body.printing-shipment-label .app-main {
+    width: 105mm !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+  }
+
+  body.printing-shipment-label .shipment-label-page {
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    color: #000 !important;
+    box-shadow: none !important;
+    clip-path: none !important;
+  }
+
+  body.printing-shipment-label .shipment-label-page .logistics-page__inner {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  body.printing-shipment-label .shipment-label-sheet {
+    width: 105mm;
+    min-height: 148mm;
+    margin: 0;
+    padding: 8mm;
+    border: 0;
+    break-inside: avoid;
+    color: #000;
+    background: #fff;
+    box-shadow: none;
+  }
+}

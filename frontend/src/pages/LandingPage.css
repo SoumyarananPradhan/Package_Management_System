@@ -1,0 +1,870 @@
+@font-face {
+  font-family: "IBM Plex Sans Condensed";
+  src: url("/fonts/IBMPlexSansCondensed-Bold.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+.app-main:has(.landing-storyboard) {
+  width: 100vw;
+  max-width: none;
+  min-height: 100svh;
+  padding: 0;
+}
+
+body:has(.landing-storyboard) {
+  overflow-x: clip;
+}
+
+.landing-storyboard {
+  --story-paper: #f6f4ef;
+  --story-ink: #14171a;
+  --story-accent: #b8430a;
+  --story-accent-hover: #963605;
+  --story-muted: #4b5156;
+  --story-rule: #c9c5bb;
+  --story-card-bg: rgb(255 254 250 / 92%);
+  --story-header-bg: rgb(246 244 239 / 76%);
+  --story-header-border: rgb(20 23 26 / 10%);
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  min-height: 100svh;
+  overflow: clip;
+  background: var(--story-paper);
+  color: var(--story-ink);
+  font-family: "IBM Plex Sans", sans-serif;
+  transition: color 220ms ease;
+}
+
+.landing-storyboard.is-dark,
+.landing-storyboard.is-finale {
+  --story-paper: #14171a;
+  --story-ink: #f6f4ef;
+  --story-accent: #ff6a2b;
+  --story-accent-hover: #e05318;
+  --story-muted: #d5d0c5;
+  --story-rule: #343940;
+  --story-card-bg: rgb(22 26 30 / 88%);
+  --story-header-bg: rgb(20 23 26 / 74%);
+  --story-header-border: rgb(246 244 239 / 12%);
+}
+
+.storyboard-scroll-region {
+  position: relative;
+}
+
+.storyboard-frame {
+  position: relative;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: 100svh;
+  overflow: clip;
+  isolation: isolate;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.storyboard-frame:first-of-type {
+  min-height: 100svh;
+}
+
+.storyboard-scene {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  right: auto;
+  bottom: auto;
+  left: 0;
+  width: 100vw;
+  height: 100svh;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.truck-scene-3d,
+.truck-scene-3d__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.landing-storyboard.is-animated .storyboard-frame {
+  box-sizing: border-box;
+  height: 100svh;
+  min-height: 0;
+  overflow: visible;
+  isolation: auto;
+  background: transparent;
+}
+
+.landing-storyboard.is-animated .storyboard-frame--0 {
+  height: 95svh;
+}
+
+.landing-storyboard.is-animated .storyboard-frame--25,
+.landing-storyboard.is-animated .storyboard-frame--50,
+.landing-storyboard.is-animated .storyboard-frame--75 {
+  height: 115svh;
+}
+
+.landing-storyboard.is-animated .storyboard-frame--100 {
+  height: 145svh;
+}
+
+.landing-storyboard.is-animated .storyboard-frame--0 .storyboard-scene[data-pinned-scene] {
+  position: fixed;
+  z-index: 1;
+  top: 0;
+  right: auto;
+  bottom: auto;
+  left: 0;
+  width: 100vw;
+  height: 100svh;
+}
+
+.landing-storyboard.is-animated .storyboard-frame:not([data-frame="0"]) .storyboard-scene {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.landing-storyboard.is-animated .storyboard-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100svh;
+  min-height: 100svh;
+  will-change: opacity, transform;
+}
+
+.landing-header {
+  position: fixed;
+  z-index: 12;
+  top: 0;
+  left: 50%;
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  height: 4.25rem;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: clamp(1.25rem, 7vw, 7rem);
+  border-bottom: 1px solid var(--story-header-border);
+  background: var(--story-header-bg);
+  backdrop-filter: blur(12px);
+  transform: translateX(-50%);
+  transition: background-color 220ms ease, border-color 220ms ease;
+}
+
+.landing-header__brand {
+  color: var(--story-ink);
+  font-family: "IBM Plex Sans Condensed", sans-serif;
+  font-size: 1.38rem;
+  font-weight: 700;
+  letter-spacing: 0.025em;
+  text-decoration: none;
+  transition: color 220ms ease;
+}
+
+.landing-header__nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(0.9rem, 2.2vw, 1.85rem);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.landing-header__nav a {
+  color: var(--story-ink);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  transition: color 180ms ease, opacity 180ms ease;
+}
+
+.landing-header__nav a:hover {
+  opacity: 0.78;
+}
+
+.landing-header__nav a:last-child {
+  color: var(--story-accent);
+}
+
+.landing-header a:focus-visible,
+.storyboard-skip:focus-visible,
+.storyboard-progress__tick:focus-visible,
+.storyboard-action:focus-visible,
+.landing-storyboard input:focus-visible,
+.landing-storyboard button:focus-visible {
+  outline: 3px solid var(--story-accent);
+  outline-offset: 3px;
+}
+
+.storyboard-skip {
+  position: fixed;
+  z-index: 20;
+  top: 0.75rem;
+  left: -9999px;
+  overflow: hidden;
+  border: 2px solid var(--story-ink);
+  background: var(--story-paper);
+  padding: 0.5rem 0.8rem;
+  color: var(--story-ink);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.75rem;
+  text-decoration: none;
+}
+
+.storyboard-skip:focus-visible {
+  left: 1rem;
+  overflow: visible;
+}
+
+.storyboard-overlay {
+  position: relative;
+  z-index: 3;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100svh;
+  padding: clamp(5.75rem, 11.5vh, 7.5rem) clamp(1.25rem, 7vw, 7rem) 4rem;
+  pointer-events: none;
+}
+
+.storyboard-frame--0 .storyboard-overlay {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(20rem, 0.85fr);
+  align-content: start;
+  align-items: start;
+  gap: clamp(2rem, 6vw, 5.5rem);
+}
+
+.storyboard-frame__copy {
+  position: relative;
+  z-index: 3;
+  width: min(100%, 40rem);
+  pointer-events: auto;
+}
+
+.storyboard-marker,
+.storyboard-otp > span {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.storyboard-marker {
+  margin: 0 0 0.7rem;
+  color: var(--story-accent);
+}
+
+.storyboard-promise {
+  max-width: 15ch;
+  margin: 0;
+  font-size: clamp(2.65rem, 4.9vw, 4.85rem);
+  font-weight: 600;
+  letter-spacing: -0.048em;
+  line-height: 0.98;
+}
+
+.storyboard-frame__copy h2 {
+  max-width: 15ch;
+  margin: 0;
+  font-size: clamp(2rem, 4.2vw, 3.85rem);
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  line-height: 1.02;
+}
+
+.storyboard-caption {
+  max-width: 34rem;
+  margin: 0.85rem 0 0;
+  color: var(--story-muted);
+  font-size: clamp(0.95rem, 1.25vw, 1.1rem);
+  line-height: 1.48;
+  transition: color 220ms ease;
+}
+
+.storyboard-track {
+  position: relative;
+  z-index: 4;
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  box-sizing: border-box;
+  width: min(100%, 27.5rem);
+  margin: 0;
+  border: 1px solid var(--story-ink);
+  border-left: 4px solid var(--story-accent);
+  background: var(--story-card-bg);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 18px 42px -26px rgb(20 23 26 / 32%);
+  padding: 1.15rem 1.25rem;
+  pointer-events: auto;
+}
+
+.storyboard-track h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.storyboard-track > p {
+  margin: 0.25rem 0 0.65rem;
+  color: var(--story-muted);
+  font-size: 0.82rem;
+}
+
+.storyboard-track__form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  align-items: end;
+}
+
+.storyboard-track__form .track-form__field {
+  flex: 1 1 14rem;
+}
+
+.storyboard-track__form .logistics-field-stack {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.storyboard-track__form .logistics-field-stack label {
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.storyboard-track__form input {
+  min-height: 2.8rem;
+  width: 100%;
+  border: 1px solid var(--story-ink);
+  border-radius: 0;
+  background: #fffefa;
+  padding: 0.55rem 0.65rem;
+  color: #14171a;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.875rem;
+}
+
+.storyboard-track__form .logistics-button--primary {
+  border: 1px solid #b8430a;
+  border-radius: 0;
+  background: #b8430a;
+  color: #fffefa;
+}
+
+.storyboard-track__form .logistics-button--primary:hover:not(:disabled) {
+  border-color: #963605;
+  background: #963605;
+}
+
+.storyboard-action {
+  display: inline-flex;
+  min-height: 2.7rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--story-ink);
+  border-radius: 0;
+  background: transparent;
+  padding: 0.55rem 0.95rem;
+  color: var(--story-ink);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.storyboard-action:hover {
+  background: rgb(128 122 110 / 16%);
+}
+
+.storyboard-action--primary {
+  border-color: #b8430a;
+  background: #b8430a;
+  color: #fffefa;
+}
+
+.storyboard-action--primary:hover {
+  border-color: #963605;
+  background: #963605;
+}
+
+/* Fallback 2D SVG scene styles */
+.truck-scene__art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.truck-scene__safe-scale {
+  transform-box: view-box;
+  transform-origin: 720px 513px;
+  transform: scale(0.8);
+}
+
+.truck-scene__desktop-signs,
+.truck-scene__desktop-posts {
+  display: block;
+}
+
+.truck-scene__mobile-signs,
+.truck-scene__mobile-posts {
+  display: none;
+}
+
+.truck-scene__wordmark {
+  fill: #fffefa;
+  font-family: "IBM Plex Sans Condensed", sans-serif;
+  font-size: 74px;
+  font-weight: 700;
+  letter-spacing: 0.025em;
+}
+
+.truck-scene__fleet,
+.truck-scene__sign-number,
+.truck-scene__km {
+  fill: #14171a;
+  font-family: "IBM Plex Mono", monospace;
+  font-weight: 600;
+}
+
+.truck-scene__fleet {
+  font-size: 17px;
+  letter-spacing: 0.08em;
+}
+
+.truck-scene__sign-number {
+  font-size: 26px;
+}
+
+.truck-scene__km {
+  font-size: 11px;
+}
+
+.truck-scene__wheel {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Chapter 04 OTP verification badge */
+.storyboard-otp {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  width: fit-content;
+  gap: 0.55rem;
+  margin-top: 1.35rem;
+  border: 1px solid var(--story-ink);
+  border-left: 3px solid var(--story-accent);
+  background: var(--story-card-bg);
+  backdrop-filter: blur(12px);
+  padding: 0.85rem 1rem;
+  pointer-events: auto;
+  transition: background-color 220ms ease, border-color 220ms ease;
+}
+
+.storyboard-otp > span {
+  color: var(--story-accent);
+  font-size: 0.65rem;
+}
+
+.storyboard-otp > div {
+  display: flex;
+  gap: 0.55rem;
+}
+
+.storyboard-otp i {
+  display: block;
+  width: 0.85rem;
+  height: 0.85rem;
+  border: 2px solid var(--story-ink);
+  border-radius: 50%;
+  transition: border-color 220ms ease;
+}
+
+.landing-storyboard.is-dark .storyboard-otp i:nth-child(-n + 4) {
+  border-color: var(--story-accent);
+  background: rgb(255 106 43 / 28%);
+}
+
+/* Chapter 05 Portals */
+.storyboard-frame--100 .storyboard-portals {
+  position: absolute;
+  z-index: 4;
+  top: clamp(5.5rem, 11vh, 6.75rem);
+  right: clamp(2.75rem, 7vw, 7rem);
+  width: min(35rem, 41vw);
+  margin: 0;
+  padding: 0;
+  background: var(--story-card-bg);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--story-rule);
+  list-style: none;
+}
+
+.landing-storyboard.is-animated .storyboard-frame--100 .storyboard-portals,
+.landing-storyboard.is-animated .storyboard-frame--100 .storyboard-signed-in {
+  position: fixed;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.storyboard-portal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+  min-height: 4.9rem;
+  border-top: 1px solid var(--story-rule);
+  padding: 0.75rem 0.95rem;
+  transition: background-color 180ms ease;
+}
+
+.storyboard-portal:first-child {
+  border-top: 0;
+}
+
+.storyboard-portal--customer {
+  border-left: 4px solid var(--story-accent);
+}
+
+.landing-storyboard.is-finale .storyboard-portal:hover {
+  background: rgb(255 254 250 / 5%);
+}
+
+.storyboard-portal h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.storyboard-portal p {
+  margin: 0.2rem 0 0;
+  color: var(--story-muted);
+  font-size: 0.78rem;
+}
+
+.storyboard-portal__actions {
+  display: flex;
+  gap: 0.45rem;
+}
+
+.storyboard-signed-in {
+  position: absolute;
+  z-index: 4;
+  top: clamp(6.5rem, 14vh, 8.5rem);
+  right: clamp(2.75rem, 7vw, 7rem);
+  display: flex;
+  width: min(36rem, 42vw);
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border: 1px solid var(--story-rule);
+  border-left: 4px solid var(--story-accent);
+  background: var(--story-card-bg);
+  backdrop-filter: blur(14px);
+  padding: 1rem 1.15rem;
+}
+
+.storyboard-signed-in p {
+  margin: 0;
+}
+
+/* Bottom HUD telemetry & scroll cue (animated desktop) */
+.storyboard-hud-footer {
+  position: fixed;
+  z-index: 10;
+  right: clamp(1.25rem, 7vw, 7rem);
+  bottom: 1.35rem;
+  left: clamp(1.25rem, 7vw, 7rem);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.storyboard-telemetry,
+.storyboard-scroll-cue {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  border: 1px solid var(--story-rule);
+  background: var(--story-header-bg);
+  backdrop-filter: blur(10px);
+  padding: 0.4rem 0.7rem;
+  color: var(--story-ink);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease;
+}
+
+.storyboard-scroll-cue__arrow {
+  color: var(--story-accent);
+  animation: storyboard-bob 1.8s ease-in-out infinite;
+}
+
+@keyframes storyboard-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(3px);
+  }
+}
+
+/* Right-edge interactive chapter progress rail */
+.storyboard-progress {
+  position: fixed;
+  z-index: 11;
+  top: 50%;
+  right: clamp(0.6rem, 1.8vw, 1.5rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  transform: translateY(-50%);
+}
+
+.storyboard-progress__tick {
+  position: relative;
+  display: flex;
+  height: 1rem;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.45rem;
+  text-decoration: none;
+}
+
+.storyboard-progress__label {
+  opacity: 0;
+  transform: translateX(4px);
+  color: var(--story-ink);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity 160ms ease, transform 160ms ease, color 220ms ease;
+}
+
+.storyboard-progress__tick:hover .storyboard-progress__label,
+.storyboard-progress__tick:focus-visible .storyboard-progress__label {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.storyboard-progress__tick::after {
+  width: 0.5rem;
+  height: 2px;
+  background: var(--story-ink);
+  opacity: 0.45;
+  content: "";
+  transition: width 160ms ease, background-color 160ms ease, opacity 160ms ease;
+}
+
+.storyboard-progress__tick[aria-current="step"]::after {
+  width: 1.15rem;
+  background: var(--story-accent);
+  opacity: 1;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Aspect-ratio safe-scaling for SVG fallback */
+@media (min-aspect-ratio: 2 / 1) {
+  .truck-scene__safe-scale {
+    transform: scale(0.95);
+  }
+}
+
+@media (min-aspect-ratio: 3 / 2) and (max-aspect-ratio: 2 / 1) {
+  .truck-scene__safe-scale {
+    transform: scale(0.8);
+  }
+}
+
+@media (min-aspect-ratio: 1 / 1) and (max-aspect-ratio: 3 / 2) {
+  .truck-scene__safe-scale {
+    transform: scale(0.55);
+  }
+}
+
+@media (max-aspect-ratio: 1 / 1) {
+  .truck-scene__safe-scale {
+    transform: scale(0.24);
+  }
+}
+
+@media (max-width: 1100px) and (min-width: 768px) {
+  .storyboard-frame--0 .storyboard-overlay {
+    grid-template-columns: minmax(0, 1fr) minmax(18rem, 0.9fr);
+    gap: 2rem;
+  }
+
+  .storyboard-promise {
+    font-size: clamp(2.4rem, 4.8vw, 3.8rem);
+  }
+
+  .storyboard-track {
+    padding: 0.9rem;
+  }
+
+  .storyboard-frame--100 .storyboard-portals,
+  .storyboard-signed-in {
+    width: min(32rem, 44vw);
+  }
+}
+
+@media (max-width: 767px) {
+  .landing-header {
+    height: 3.5rem;
+    padding-inline: 1rem;
+  }
+
+  .landing-header__brand {
+    font-size: 1.15rem;
+  }
+
+  .landing-header__nav {
+    gap: 1rem;
+    font-size: 0.8rem;
+  }
+
+  .storyboard-overlay {
+    min-height: 100svh;
+    padding: 4.75rem 1rem 2rem;
+    padding-right: 2.25rem;
+  }
+
+  .storyboard-frame--0 .storyboard-overlay {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.85rem;
+  }
+
+  .storyboard-frame__copy {
+    width: 100%;
+  }
+
+  .storyboard-promise {
+    max-width: 14ch;
+    font-size: clamp(2.05rem, 9vw, 2.75rem);
+    line-height: 1;
+  }
+
+  .storyboard-frame__copy h2 {
+    font-size: clamp(1.9rem, 8.5vw, 2.6rem);
+  }
+
+  .storyboard-caption {
+    max-width: 21rem;
+    margin-top: 0.5rem;
+    font-size: 0.9rem;
+  }
+
+  .storyboard-track {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: stretch;
+    width: 100%;
+    padding: 0.8rem;
+  }
+
+  .storyboard-track__form {
+    gap: 0.45rem;
+  }
+
+  .storyboard-track__form .track-form__field {
+    flex-basis: 100%;
+  }
+
+  .storyboard-track__form .logistics-button--primary {
+    width: 100%;
+  }
+
+  .storyboard-frame--100 .storyboard-portals,
+  .storyboard-signed-in {
+    top: 12.75rem;
+    right: 2.25rem;
+    left: 1rem;
+    width: auto;
+  }
+
+  .storyboard-portal {
+    min-height: 3.85rem;
+    gap: 0.5rem;
+    padding: 0.5rem 0.65rem;
+  }
+
+  .storyboard-portal p {
+    max-width: 15rem;
+  }
+
+  .storyboard-portal__actions {
+    gap: 0.3rem;
+  }
+
+  .storyboard-action {
+    min-height: 2.35rem;
+    padding: 0.4rem 0.55rem;
+    font-size: 0.75rem;
+  }
+
+  .storyboard-progress {
+    right: 0.35rem;
+    gap: 0.6rem;
+  }
+
+  .storyboard-progress__label {
+    display: none;
+  }
+
+  .storyboard-progress__tick {
+    width: 1rem;
+  }
+
+  .truck-scene__desktop-signs,
+  .truck-scene__desktop-posts {
+    display: none;
+  }
+
+  .truck-scene__mobile-signs,
+  .truck-scene__mobile-posts {
+    display: block;
+  }
+
+  .storyboard-frame--0 .truck-scene__mobile-signs {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .truck-scene__art,
+  .truck-scene__vehicle,
+  .truck-scene__wheel,
+  .storyboard-progress__tick::after,
+  .storyboard-scroll-cue__arrow {
+    animation: none !important;
+    transition: none !important;
+  }
+}

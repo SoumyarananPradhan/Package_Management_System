@@ -1,21 +1,28 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/useAuth";
+import { LogisticsHeader, LogisticsPage } from "../components/LogisticsUI";
 
 const schema = z.object({
   fullName: z.string().min(1, "Full name is required").max(150),
+  organizationSlug: z.string().min(1, "Organization portal is required").max(80),
   email: z.email("Enter a valid email"),
   phone: z.string().max(32).optional(),
-  password: z
-    .string()
-    .min(8, "Use at least 8 characters")
-    .max(128),
+  password: z.string().min(8, "Use at least 8 characters").max(128),
 });
 
 type FormValues = z.infer<typeof schema>;
+
+const fields = [
+  { name: "fullName", label: "Full name", type: "text", autoComplete: "name" },
+  { name: "organizationSlug", label: "Organization portal slug", type: "text", autoComplete: "organization" },
+  { name: "email", label: "Email", type: "email", autoComplete: "email" },
+  { name: "phone", label: "Phone (optional)", type: "tel", autoComplete: "tel" },
+  { name: "password", label: "Password", type: "password", autoComplete: "new-password" },
+] as const;
 
 export default function RegisterPage() {
   const { register: registerUser } = useAuth();
@@ -27,6 +34,7 @@ export default function RegisterPage() {
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
+    defaultValues: { organizationSlug: "legacy" },
   });
 
   const onSubmit = async (values: FormValues) => {
@@ -35,6 +43,7 @@ export default function RegisterPage() {
         values.email,
         values.fullName,
         values.password,
+        values.organizationSlug,
         values.phone,
       );
       navigate("/app/shipments");
@@ -45,14 +54,17 @@ export default function RegisterPage() {
             name === "email" ||
             name === "full_name" ||
             name === "phone" ||
-            name === "password"
+            name === "password" ||
+            name === "organization_slug"
           ) {
             const fieldName =
-              name === "full_name" ? "fullName" : name;
+              name === "full_name"
+                ? "fullName"
+                : name === "organization_slug"
+                  ? "organizationSlug"
+                  : name;
             setError(fieldName as keyof FormValues, {
-              message: Array.isArray(message)
-                ? message[0]
-                : String(message),
+              message: Array.isArray(message) ? message[0] : String(message),
             });
           }
         }
@@ -64,46 +76,49 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="mx-auto max-w-md">
-      <h1 className="text-2xl font-semibold">Create account</h1>
-      <form className="mt-6 space-y-4" onSubmit={handleSubmit(onSubmit)}>
-        {[
-          ["fullName", "Full name", "text", "name"],
-          ["email", "Email", "email", "email"],
-          ["phone", "Phone", "tel", "tel"],
-          ["password", "Password", "password", "new-password"],
-        ].map(([name, label, type, autoComplete]) => (
-          <div key={name}>
-            <label className="block text-sm font-medium" htmlFor={name}>
-              {label}
-            </label>
-            <input
-              id={name}
-              type={type}
-              autoComplete={autoComplete}
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
-              {...register(name as keyof FormValues)}
-            />
-            {errors[name as keyof FormValues]?.message && (
-              <p className="mt-1 text-sm text-red-700">
-                {String(errors[name as keyof FormValues]?.message)}
-              </p>
-            )}
-          </div>
-        ))}
-        {errors.root && (
-          <p className="text-sm text-red-700" role="alert">
-            {errors.root.message}
-          </p>
-        )}
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="w-full rounded-md bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
-        >
-          {isSubmitting ? "Creating…" : "Register"}
-        </button>
-      </form>
-    </div>
+    <LogisticsPage className="auth-page">
+      <div className="logistics-auth-shell">
+        <LogisticsHeader eyebrow="Account access" title="Create account" />
+        <p className="logistics-auth-intro">Create an account to book and follow shipments.</p>
+        <form className="logistics-simple-form" onSubmit={handleSubmit(onSubmit)}>
+          {fields.map(({ name, label, type, autoComplete }) => {
+            const error = errors[name]?.message;
+            return (
+              <div className="logistics-field-stack" key={name}>
+                <label htmlFor={name}>{label}</label>
+                <input
+                  id={name}
+                  type={type}
+                  autoComplete={autoComplete}
+                  inputMode={type === "tel" ? "tel" : undefined}
+                  className="logistics-control"
+                  aria-invalid={Boolean(error)}
+                  aria-describedby={error ? `register-${name}-error` : undefined}
+                  {...register(name)}
+                />
+                {error && (
+                  <p id={`register-${name}-error`} className="logistics-validation">
+                    {String(error)}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+          {errors.root && (
+            <p className="logistics-alert" role="alert">{errors.root.message}</p>
+          )}
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="logistics-button logistics-button--primary"
+          >
+            {isSubmitting ? "Creating account" : "Register"}
+          </button>
+        </form>
+        <p className="logistics-auth-footer">
+          Already registered? <Link className="logistics-inline-link" to="/login">Log in</Link>
+        </p>
+      </div>
+    </LogisticsPage>
   );
 }

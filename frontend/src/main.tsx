@@ -9,15 +9,21 @@ import {
 import { AuthProvider } from "./auth/AuthContext";
 import { ProtectedRoute, PublicOnlyRoute } from "./auth/RouteGuards";
 import Layout from "./components/Layout";
-import LoginPage from "./pages/LoginPage";
-import RegisterPage from "./pages/RegisterPage";
-import TrackPage from "./pages/TrackPage";
-import PublicTrackingPage from "./pages/PublicTrackingPage";
-import ShipmentsPage from "./pages/ShipmentsPage";
-import NewShipmentPage from "./pages/NewShipmentPage";
-import ShipmentDetailPage from "./pages/ShipmentDetailPage";
-import AgentTasksPage from "./pages/AgentTasksPage";
-import OpsPage from "./pages/OpsPage";
+import LandingRoute from "./components/LandingRoute";
+import {
+  AcceptInvitationPage,
+  AgentTasksPage,
+  LoginPage,
+  NewShipmentPage,
+  OpsPage,
+  OwnerAuditPage,
+  PublicTrackingPage,
+  RegisterPage,
+  ShipmentDetailPage,
+  ShipmentLabelPage,
+  ShipmentsPage,
+  TrackPage,
+} from "./pages/routePages";
 import "./style.css";
 
 const queryClient = new QueryClient();
@@ -25,9 +31,10 @@ const router = createBrowserRouter([
   {
     element: <Layout />,
     children: [
-      { index: true, element: <Navigate to="/track" replace /> },
+      { index: true, element: <LandingRoute /> },
       { path: "track", element: <TrackPage /> },
       { path: "track/:number", element: <PublicTrackingPage /> },
+      { path: "accept-invitation", element: <AcceptInvitationPage /> },
       {
         element: <PublicOnlyRoute />,
         children: [
@@ -40,12 +47,21 @@ const router = createBrowserRouter([
         children: [{ path: "app/tasks", element: <AgentTasksPage /> }],
       },
       {
-        element: <ProtectedRoute roles={["CUSTOMER", "AGENT", "OPS"]} />,
+        element: <ProtectedRoute roles={["CUSTOMER", "OPS", "OWNER"]} />,
+        children: [
+          {
+            path: "app/shipments/:id/label",
+            element: <ShipmentLabelPage />,
+          },
+        ],
+      },
+      {
+        element: <ProtectedRoute roles={["CUSTOMER", "AGENT", "OPS", "OWNER"]} />,
         children: [{ path: "app/shipments/:id", element: <ShipmentDetailPage /> }],
       },
       {
         element: (
-          <ProtectedRoute roles={["CUSTOMER", "OPS"]} />
+          <ProtectedRoute roles={["CUSTOMER", "OPS", "OWNER"]} />
         ),
         children: [
           { path: "app/shipments", element: <ShipmentsPage /> },
@@ -53,7 +69,8 @@ const router = createBrowserRouter([
           { path: "app/shipments/:id", element: <ShipmentDetailPage /> },
         ],
       },
-      { element: <ProtectedRoute roles={["OPS"]} />, children: [{ path: "app/ops", element: <OpsPage /> }] },
+      { element: <ProtectedRoute roles={["OPS", "OWNER"]} />, children: [{ path: "app/ops", element: <OpsPage /> }] },
+      { element: <ProtectedRoute roles={["OWNER"]} />, children: [{ path: "app/audit", element: <OwnerAuditPage /> }] },
       { path: "*", element: <Navigate to="/track" replace /> },
     ],
   },

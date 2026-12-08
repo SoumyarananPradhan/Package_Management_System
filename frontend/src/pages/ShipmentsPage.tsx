@@ -1,7 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
-import { EmptyState, ErrorState, LoadingState } from "../components/States";
+import {
+  LogisticsHeader,
+  LogisticsPage,
+  LogisticsState,
+  StatusBadge,
+} from "../components/LogisticsUI";
 
 export default function ShipmentsPage() {
   const query = useQuery({
@@ -9,62 +14,60 @@ export default function ShipmentsPage() {
     queryFn: api.shipments,
   });
 
-  if (query.isPending) return <LoadingState label="Loading shipments…" />;
-  if (query.isError) {
+  if (query.isPending) {
     return (
-      <ErrorState
-        title="Could not load shipments"
-        message={query.error instanceof Error ? query.error.message : undefined}
-        retry={() => void query.refetch()}
-      />
+      <LogisticsPage>
+        <LogisticsState title="Loading shipments" kind="loading" busy />
+      </LogisticsPage>
     );
   }
-  if (query.data.results.length === 0) {
+  if (query.isError) {
     return (
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-semibold">Shipments</h1>
-          <Link
-            to="/app/shipments/new"
-            className="rounded-md bg-slate-900 px-3 py-2 text-sm font-semibold text-white"
-          >
-            New shipment
-          </Link>
-        </div>
-        <EmptyState
-          title="No shipments yet"
-          message="Create the first shipment to see tracking activity."
+      <LogisticsPage>
+        <LogisticsState
+          title="Could not load shipments"
+          message={query.error instanceof Error ? query.error.message : undefined}
+          kind="error"
+          retry={() => void query.refetch()}
+          busy={query.isFetching}
         />
-      </div>
+      </LogisticsPage>
     );
   }
 
   return (
-    <div>
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Shipments</h1>
-        <Link
-          to="/app/shipments/new"
-          className="rounded-md bg-slate-900 px-3 py-2 text-sm font-semibold text-white"
-        >
+    <LogisticsPage className="shipments-page">
+      <LogisticsHeader eyebrow="Waybill register" title="Shipments">
+        <Link className="logistics-button logistics-button--primary" to="/app/shipments/new">
           New shipment
         </Link>
-      </div>
-      <ul className="mt-6 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
-        {query.data.results.map((shipment) => (
-          <li key={shipment.id}>
-            <Link
-              className="block px-4 py-4 hover:bg-slate-50"
-              to={`/app/shipments/${shipment.id}`}
-            >
-              <div className="flex items-center justify-between gap-3">
-                <p className="font-medium">{shipment.tracking_number}</p>
-                <p className="text-sm text-slate-600">{shipment.status}</p>
-              </div>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </div>
+      </LogisticsHeader>
+      {query.data.results.length === 0 ? (
+        <div className="shipments-empty">
+          <LogisticsState
+            title="No shipments yet"
+            message="Create the first shipment to see tracking activity."
+          />
+        </div>
+      ) : (
+        <ul className="logistics-list" aria-label="Shipment list">
+          {query.data.results.map((shipment) => (
+            <li key={shipment.id}>
+              <Link className="logistics-list__link" to={`/app/shipments/${shipment.id}`}>
+                <span className="logistics-list__title logistics-tracking">
+                  {shipment.tracking_number}
+                </span>
+                <span className="logistics-list__meta">
+                  {shipment.weight_grams.toLocaleString()} g · {shipment.origin_hub} to {shipment.destination_hub}
+                </span>
+                <span className="logistics-list__aside">
+                  <StatusBadge status={shipment.status} />
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </LogisticsPage>
   );
 }

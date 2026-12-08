@@ -21,6 +21,23 @@ describe("ShipmentDetailPage", () => {
     expect(await screen.findByRole("button", { name: "Mark picked up" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Start delivery" })).not.toBeInTheDocument();
   });
+  it("offers a print label to the owner but not to agents", async () => {
+    auth.user = { id: 4, role: "CUSTOMER" };
+    vi.spyOn(api, "shipment").mockResolvedValue(makeShipment({ customer: 4 }));
+    renderDetail();
+    expect(await screen.findByRole("link", { name: "Print label" })).toHaveAttribute(
+      "href",
+      "/app/shipments/3/label",
+    );
+
+    cleanup();
+    auth.user = { id: 9, role: "AGENT" };
+    renderDetail();
+    expect(
+      await screen.findByRole("heading", { name: "Shipment detail" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Print label" })).not.toBeInTheDocument();
+  });
   it("enables location sharing for an active delivery without OPS-only assignments", async () => {
     vi.spyOn(api, "shipment").mockResolvedValue(makeShipment({ status: "OUT_FOR_DELIVERY", allowed_transitions: ["DELIVERED", "DELIVERY_FAILED"], active_assignments: [] }));
     renderDetail();

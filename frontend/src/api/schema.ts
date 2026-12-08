@@ -116,6 +116,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/register-organization": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_auth_register_organization_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/invitations/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_auth_accept_invitation_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/org/audit-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_org_audit_events_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/org/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_org_invitations_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/org/members/{member_id}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["v1_org_member_role_update"];
+        trace?: never;
+    };
     "/api/v1/ops/agents": {
         parameters: {
             query?: never;
@@ -126,6 +206,22 @@ export interface paths {
         get: operations["v1_ops_agents_list"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ops/assignments/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_ops_assignments_bulk_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -302,6 +398,37 @@ export interface components {
             kind: string;
             status: string;
         };
+        AgentTask: {
+            readonly id: number;
+            readonly tracking_number: string;
+            readonly customer: number;
+            readonly status: components["schemas"]["StatusEnum"];
+            readonly sender_name: string;
+            readonly sender_phone: string;
+            readonly sender_address: string;
+            readonly sender_pincode: string;
+            readonly recipient_name: string;
+            readonly recipient_phone: string;
+            readonly recipient_address: string;
+            readonly recipient_pincode: string;
+            readonly origin_hub: number;
+            readonly destination_hub: number;
+            readonly weight_grams: number;
+            readonly declared_value_paise: number;
+            readonly price_paise: number;
+            readonly delivery_attempts: number;
+            readonly otp_failed_tries: number;
+            /** Format: date-time */
+            readonly out_for_delivery_at: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+            readonly allowed_transitions: string[];
+            readonly active_assignments: components["schemas"]["ActiveAssignment"][];
+            readonly timeline: components["schemas"]["ShipmentTimelineItem"][];
+            readonly task_kind: components["schemas"]["TaskKindEnum"];
+        };
         Assignment: {
             agent_id: number;
             kind: components["schemas"]["KindEnum"];
@@ -314,6 +441,28 @@ export interface components {
             kind: string;
             status: string;
         };
+        BulkAssignment: {
+            agent_id: number;
+            kind: components["schemas"]["KindEnum"];
+            items: components["schemas"]["BulkAssignmentItem"][];
+        };
+        BulkAssignmentError: {
+            code: string;
+            message: string;
+        };
+        BulkAssignmentItem: {
+            shipment_id: number;
+            replaces_assignment_id: number | null;
+        };
+        BulkAssignmentResponse: {
+            results: components["schemas"]["BulkAssignmentResult"][];
+        };
+        BulkAssignmentResult: {
+            shipment_id: number;
+            ok: boolean;
+            assignment?: components["schemas"]["AssignmentResponse"];
+            error?: components["schemas"]["BulkAssignmentError"];
+        };
         CSRFResponse: {
             detail: string;
         };
@@ -322,6 +471,11 @@ export interface components {
             recipient: components["schemas"]["Party"];
             weight_grams: number;
             declared_value_paise: number;
+        };
+        HubOption: {
+            readonly id: number;
+            name: string;
+            city: string;
         };
         /**
          * @description * `PICKUP` - Pickup
@@ -338,7 +492,39 @@ export interface components {
         Login: {
             /** Format: email */
             email: string;
+            organization_slug: string;
             password: string;
+        };
+        AcceptInvitation: {
+            token: string;
+            full_name: string;
+            password: string;
+        };
+        AuditEvent: {
+            readonly id: number;
+            actor_id?: number | null;
+            action: string;
+            target_type: string;
+            target_id: string;
+            organization_id: number;
+            /** Format: date-time */
+            readonly created_at: string;
+            request_id: string;
+        };
+        OrganizationInvitation: {
+            /** Format: email */
+            email: string;
+            /** @enum {string} */
+            role: "AGENT" | "OPS";
+        };
+        OrganizationInvitationResponse: {
+            id: number;
+            role: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        RoleChange: {
+            role: components["schemas"]["RoleEnum"];
         };
         OpsAgent: {
             id: number;
@@ -356,17 +542,53 @@ export interface components {
             /** Format: date-time */
             last_seen_at: string | null;
         };
-        HubOption: {
+        OpsAgentAssignmentSummary: {
             id: number;
-            name: string;
-            city: string;
+            full_name: string;
+            /** Format: email */
+            email: string;
+            hub_id: number;
+            hub_code: string;
+            active_assignments: number;
+            pickup_assignments: number;
+            delivery_assignments: number;
+        };
+        OpsStaleShipment: {
+            id: number;
+            tracking_number: string;
+            status: components["schemas"]["StatusEnum"];
+            /** Format: date-time */
+            last_activity_at: string;
         };
         OpsSummary: {
+            /** @description Current shipment counts for every defined status. */
             counts: {
                 [key: string]: number;
             };
+            /** @description Current total shipment count. */
             total: number;
+            /** @description Overall current count of active assignments. */
             active_assignments: number;
+            /** @description Distinct shipments delivered in the Asia/Kolkata calendar day. */
+            delivered_today: number;
+            /** @description Delivery-failed tracking events in the Asia/Kolkata calendar day. */
+            failed_attempts_today: number;
+            /**
+             * Format: double
+             * @description Percent of delivery outcomes that were delivered across the current and preceding six Asia/Kolkata calendar dates; null when there are no outcomes.
+             */
+            success_rate_7d_percent: number | null;
+            /**
+             * Format: double
+             * @description Percent of delivery outcomes that were delivered across the current and preceding 29 Asia/Kolkata calendar dates; null when there are no outcomes.
+             */
+            success_rate_30d_percent: number | null;
+            /** @description Non-terminal shipments with no tracking activity for 24 hours. */
+            stale_shipments_count: number;
+            /** @description Up to 20 stale shipments, ordered oldest activity first. */
+            stale_shipments: components["schemas"]["OpsStaleShipment"][];
+            /** @description Agent assignment counts, optionally limited by profile hub. */
+            agents: components["schemas"]["OpsAgentAssignmentSummary"][];
         };
         PaginatedShipmentList: {
             /** @example 123 */
@@ -382,6 +604,14 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["Shipment"][];
+        };
+        PaginatedAuditEventList: {
+            count: number;
+            /** Format: uri */
+            next?: string | null;
+            /** Format: uri */
+            previous?: string | null;
+            results: components["schemas"]["AuditEvent"][];
         };
         Party: {
             name: string;
@@ -414,6 +644,16 @@ export interface components {
             destination_hub_id: number;
         };
         Register: {
+            organization_slug: string;
+            /** Format: email */
+            email: string;
+            full_name: string;
+            phone?: string;
+            password: string;
+        };
+        RegisterOrganization: {
+            organization_name: string;
+            organization_slug: string;
             /** Format: email */
             email: string;
             full_name: string;
@@ -421,12 +661,13 @@ export interface components {
             password: string;
         };
         /**
-         * @description * `CUSTOMER` - Customer
+         * @description * `OWNER` - Owner
+         *     * `CUSTOMER` - Customer
          *     * `AGENT` - Agent
          *     * `OPS` - Operations
          * @enum {string}
          */
-        RoleEnum: "CUSTOMER" | "AGENT" | "OPS";
+        RoleEnum: "OWNER" | "CUSTOMER" | "AGENT" | "OPS";
         Shipment: {
             readonly id: number;
             readonly tracking_number: string;
@@ -520,6 +761,12 @@ export interface components {
          * @enum {string}
          */
         StatusEnum: "CREATED" | "PICKUP_ASSIGNED" | "CANCELLED" | "PICKED_UP" | "IN_TRANSIT" | "OUT_FOR_DELIVERY" | "DELIVERED" | "DELIVERY_FAILED" | "RTO_IN_TRANSIT" | "RETURNED";
+        /**
+         * @description * `PICKUP` - Pickup
+         *     * `DELIVERY` - Delivery
+         * @enum {string}
+         */
+        TaskKindEnum: "PICKUP" | "DELIVERY";
         Transition: {
             to_status: string;
             otp?: string;
@@ -534,6 +781,7 @@ export interface components {
             full_name: string;
             phone?: string;
             readonly role: components["schemas"]["RoleEnum"];
+            readonly organization_id: number;
         };
     };
     responses: never;
@@ -583,7 +831,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Shipment"][];
+                    "application/json": components["schemas"]["AgentTask"][];
                 };
             };
         };
@@ -694,6 +942,127 @@ export interface operations {
             };
         };
     };
+    v1_auth_register_organization_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterOrganization"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+        };
+    };
+    v1_auth_accept_invitation_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptInvitation"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+        };
+    };
+    v1_org_audit_events_list: {
+        parameters: {
+            query?: {
+                action?: string;
+                actor_id?: number;
+                target_type?: string;
+                from_time?: string;
+                to_time?: string;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedAuditEventList"];
+                };
+            };
+        };
+    };
+    v1_org_invitations_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrganizationInvitation"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationInvitationResponse"];
+                };
+            };
+        };
+    };
+    v1_org_member_role_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                member_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleChange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+        };
+    };
     v1_ops_agents_list: {
         parameters: {
             query?: never;
@@ -709,6 +1078,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OpsAgent"][];
+                };
+            };
+        };
+    };
+    v1_ops_assignments_bulk_create: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkAssignment"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkAssignmentResponse"];
                 };
             };
         };
@@ -736,6 +1130,7 @@ export interface operations {
         parameters: {
             query?: {
                 destination_hub?: number;
+                hub?: number;
                 origin_hub?: number;
                 /** @description A page number within the paginated result set. */
                 page?: number;
@@ -774,7 +1169,10 @@ export interface operations {
     };
     v1_ops_summary_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Limit agent assignment totals to agents based at this hub. */
+                hub?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;

@@ -2,6 +2,7 @@ import type { components } from "./schema";
 
 export type User = components["schemas"]["User"];
 export type Shipment = components["schemas"]["Shipment"];
+export type AgentTask = components["schemas"]["AgentTask"];
 export type ShipmentDetail = components["schemas"]["ShipmentDetail"];
 export type CreateShipment = components["schemas"]["CreateShipment"];
 export type QuoteResponse = components["schemas"]["QuoteResponse"];
@@ -9,7 +10,20 @@ export type PublicTracking = components["schemas"]["PublicTracking"];
 export type ShipmentLive = components["schemas"]["ShipmentLive"];
 export type OpsAgent = components["schemas"]["OpsAgent"];
 export type HubOption = components["schemas"]["HubOption"];
-export type OpsFilters = { status?: string; origin_hub?: number; destination_hub?: number; tracking_number?: string; page?: number; page_size?: number };
+export type BulkAssignmentRequest = components["schemas"]["BulkAssignment"];
+export type BulkAssignmentResponse =
+  components["schemas"]["BulkAssignmentResponse"];
+export type BulkAssignmentItem = components["schemas"]["BulkAssignmentItem"];
+export type AuditEvent = components["schemas"]["AuditEvent"];
+export type AuditFilters = {
+  action?: string;
+  actor_id?: number;
+  target_type?: string;
+  from_time?: string;
+  to_time?: string;
+  page?: number;
+};
+export type OpsFilters = { status?: string; hub?: number; origin_hub?: number; destination_hub?: number; tracking_number?: string; page?: number; page_size?: number };
 
 export type ApiFieldErrors = Record<string, string | string[] | unknown>;
 
@@ -139,11 +153,39 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  registerOrganization: (
+    body: components["schemas"]["RegisterOrganization"],
+  ) =>
+    apiRequest<User>("/api/v1/auth/register-organization", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  acceptInvitation: (
+    body: components["schemas"]["AcceptInvitation"],
+  ) =>
+    apiRequest<User>("/api/v1/auth/invitations/accept", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   logout: () =>
     apiRequest<null>("/api/v1/auth/logout", {
       method: "POST",
       body: "{}",
     }),
+  auditEvents: (filters: AuditFilters) => {
+    const query = new URLSearchParams();
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value !== undefined && value !== "") query.set(key, String(value));
+    });
+    return apiRequest<components["schemas"]["PaginatedAuditEventList"]>(
+      `/api/v1/org/audit-events?${query.toString()}`,
+    );
+  },
+  inviteMember: (body: components["schemas"]["OrganizationInvitation"]) =>
+    apiRequest<components["schemas"]["OrganizationInvitationResponse"]>(
+      "/api/v1/org/invitations",
+      { method: "POST", body: JSON.stringify(body) },
+    ),
   quote: (body: components["schemas"]["Quote"]) =>
     apiRequest<QuoteResponse>("/api/v1/quotes", {
       method: "POST",
@@ -176,7 +218,7 @@ export const api = {
     }),
   live: (id: number) =>
     apiRequest<ShipmentLive>(`/api/v1/shipments/${id}/live`),
-  tasks: () => apiRequest<Shipment[]>("/api/v1/agent/tasks"),
+  tasks: () => apiRequest<AgentTask[]>("/api/v1/agent/tasks"),
   sendLocation: (body: components["schemas"]["LocationPing"]) =>
     apiRequest<components["schemas"]["LocationPing"]>("/api/v1/agent/location", { method: "POST", body: JSON.stringify(body) }),
   opsShipments: (filters: OpsFilters) => {
@@ -186,9 +228,25 @@ export const api = {
   },
   opsAgents: () => apiRequest<OpsAgent[]>("/api/v1/ops/agents"),
   opsHubs: () => apiRequest<HubOption[]>("/api/v1/ops/hubs"),
-  opsSummary: () => apiRequest<components["schemas"]["OpsSummary"]>("/api/v1/ops/summary"),
+  opsSummary: (hub?: number) => {
+    const query = new URLSearchParams();
+    if (hub !== undefined) query.set("hub", String(hub));
+    const suffix = query.toString();
+    return apiRequest<components["schemas"]["OpsSummary"]>(
+      `/api/v1/ops/summary${suffix ? `?${suffix}` : ""}`,
+    );
+  },
   assign: (id: number, body: components["schemas"]["Assignment"]) =>
     apiRequest<components["schemas"]["AssignmentResponse"]>(`/api/v1/shipments/${id}/assignments`, { method: "POST", body: JSON.stringify(body) }),
+  bulkAssign: (
+    body: BulkAssignmentRequest,
+    idempotencyKey: string,
+  ) =>
+    apiRequest<BulkAssignmentResponse>("/api/v1/ops/assignments/bulk", {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(body),
+    }),
   publicTrack: (trackingNumber: string) =>
     apiRequest<PublicTracking>(
       `/api/v1/public/track/${encodeURIComponent(trackingNumber)}`,

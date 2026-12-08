@@ -26,16 +26,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setLoading(false));
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const current = await api.login({ email, password });
+  const login = useCallback(async (
+    email: string,
+    password: string,
+    organizationSlug: string,
+  ) => {
+    await api.csrf();
+    const current = await api.login({
+      email,
+      password,
+      organization_slug: organizationSlug,
+    });
     setUser(current);
     return current;
   }, []);
 
   const register = useCallback(
-    async (email: string, fullName: string, password: string, phone?: string) => {
+    async (
+      email: string,
+      fullName: string,
+      password: string,
+      organizationSlug: string,
+      phone?: string,
+    ) => {
+      await api.csrf();
       const current = await api.register({
         email,
+        organization_slug: organizationSlug,
         full_name: fullName,
         password,
         phone,
